@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{{ req.ref }} audit file</title>
+<style>body{font-family:system-ui,sans-serif;max-width:1000px;margin:2rem auto;color:#111}table{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top;font-size:13px}h2{margin-top:2rem}.pre{white-space:pre-wrap}</style></head>
+<body>
+<h1>{{ req.ref }} – {{ req.title }}</h1>
+<p>Status: {{ req.status_label }}. Generated from the Procurement Tracker; every file in this ZIP is listed with its SHA-256 in manifest.sha256.</p>
+<table>
+<tr><th>Requestor</th><td>{{ req.requestor.display_name }} ({{ req.requestor.email }}){% if req.submitted_by %}; entered by {{ req.submitted_by.display_name }}{% endif %}</td></tr>
+<tr><th>Cost type / charge</th><td>{{ req.cost_type.value }} – {{ req.charge_label }}</td></tr>
+<tr><th>Category</th><td>{{ req.category.name if req.category else "" }}</td></tr>
+<tr><th>Need by</th><td>{{ req.need_by_date or "" }}{% if req.is_services %}; period of performance {{ req.pop_start }} to {{ req.pop_end }}{% endif %}</td></tr>
+<tr><th>Competition</th><td>{{ COMPETITION_LABELS[req.competition_type] if req.competition_type else "" }}{% if req.quotes_received is not none %}; {{ req.quotes_received }} quotes{% endif %}<div class="pre">{{ req.sole_source_justification }}</div></td></tr>
+<tr><th>Prime contract / DPAS</th><td>{{ req.prime_contract }} / {{ req.dpas_rating or "unrated" }}; flowdowns on PO: {{ "confirmed" if req.flowdowns_confirmed else "not confirmed" }}<div class="pre">{{ req.flowdown_clauses }}</div></td></tr>
+<tr><th>Vendor</th><td>{% if req.vendor_record %}{{ req.vendor_record.name }} – UEI {{ req.vendor_record.uei }}, CAGE {{ req.vendor_record.cage }}, size {{ req.vendor_record.business_size }}, SAM checked {{ req.vendor_record.sam_checked_on }}{% else %}{{ req.vendor }}{% endif %}</td></tr>
+<tr><th>Price reasonableness</th><td class="pre">{{ req.price_reasonableness }}</td></tr>
+<tr><th>PO</th><td>{{ req.po_number }}; payment {{ req.payment_method.value if req.payment_method else "" }}; buyer {{ req.buyer.display_name if req.buyer else "" }}</td></tr>
+<tr><th>Amounts</th><td>Request {{ req.total|money }}; approved basis {{ req.approved_basis_total|money }}; final order {{ req.final_order_amount|money }}; invoiced {{ req.invoiced_total|money }}</td></tr>
+<tr><th>Dates (UTC)</th><td>submitted {{ req.submitted_at|utc }}; approved {{ req.approved_at|utc }}; ordered {{ req.ordered_at|utc }}; received {{ req.received_at|utc }}; closed {{ req.closed_at|utc }}</td></tr>
+</table>
+<h2>Line items</h2>
+<table><tr><th>#</th><th>Description</th><th>Part</th><th>Qty</th><th>Unit</th><th>Unit price</th><th>Total</th><th>Received</th></tr>
+{% for li in req.lines %}<tr><td>{{ li.position }}</td><td>{{ li.description }}</td><td>{{ li.part_number }}</td><td>{{ li.quantity|qty }}</td><td>{{ li.unit_of_measure }}</td><td>{{ li.unit_price|money }}</td><td>{{ li.line_total|money }}</td><td>{{ li.received_quantity|qty }}</td></tr>{% endfor %}
+</table>
+<h2>Approvals (all rounds)</h2>
+<table><tr><th>Round</th><th>Step</th><th>Assigned</th><th>State</th><th>Decided by</th><th>When</th><th>Comment</th></tr>
+{% for s in req.steps %}<tr><td>{{ s.round }}</td><td>{{ s.sequence }}. {{ s.label }}</td><td>{{ s.assignee_label }}</td><td>{{ s.state.value }}</td><td>{{ s.decided_by.display_name if s.decided_by else "" }}</td><td>{{ s.decided_at|utc }}</td><td class="pre">{{ s.comment }}</td></tr>{% endfor %}
+</table>
+<h2>Receipts</h2>
+<table><tr><th>Date</th><th>Line</th><th>Qty</th><th>Recorded by</th><th>Note</th></tr>
+{% for r in req.receipts %}<tr><td>{{ r.received_on }}</td><td>{{ r.line.position }}</td><td>{{ r.quantity|qty }}</td><td>{{ r.recorded_by.display_name }}{% if r.on_behalf_reason %} (for requestor: {{ r.on_behalf_reason }}){% endif %}</td><td>{{ r.note }}</td></tr>{% endfor %}
+</table>
+<h2>Invoices</h2>
+<table><tr><th>Number</th><th>Date</th><th>Amount</th><th>Status</th><th>Paid</th></tr>
+{% for i in req.invoices %}<tr><td>{{ i.invoice_number }}</td><td>{{ i.invoice_date }}</td><td>{{ i.amount|money }}</td><td>{{ i.status.value }}</td><td>{{ i.paid_on or "" }} {{ i.payment_reference }}</td></tr>{% endfor %}
+</table>
+{% if req.assets %}<h2>Assets</h2>
+<table><tr><th>Tag</th><th>Serial</th><th>Description</th><th>Location</th><th>Gov't property</th></tr>
+{% for a in req.assets %}<tr><td>{{ a.tag_number }}</td><td>{{ a.serial_number }}</td><td>{{ a.description }}</td><td>{{ a.location }}</td><td>{{ "yes" if a.is_government_property else "no" }}</td></tr>{% endfor %}</table>{% endif %}
+<h2>Files</h2>
+<table><tr><th>File</th><th>Category</th><th>SHA-256 at upload</th><th>Uploaded</th><th>Removed</th></tr>
+{% for a in req.attachments %}<tr><td>{{ a.filename }}</td><td>{{ a.category }}</td><td>{{ a.sha256 }}</td><td>{{ a.uploaded_by.display_name }} {{ a.uploaded_at|utc }}</td><td>{% if a.removed_at %}{{ a.removed_at|utc }} – {{ a.removed_reason }}{% endif %}</td></tr>{% endfor %}
+</table>
+{% if missing %}<p><strong>Missing from storage:</strong> {{ missing|join(", ") }}</p>{% endif %}
+<p>Full change history: history.csv.</p>
+</body></html>

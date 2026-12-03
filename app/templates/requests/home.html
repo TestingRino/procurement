@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+{% if pending %}
+<section class="callout">
+  <h2>Waiting on your approval ({{ pending|length }})</h2>
+  <ul>{% for r, s in pending %}<li><a href="/requests/{{ r.id }}">{{ r.ref }} – {{ r.title }}</a> · {{ r.total|money }} · as {{ s.label }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<div class="row-between"><h1>My requests</h1><a class="button" href="/requests/new">New request</a></div>
+{% with rows = mine %}{% include "requests/_table.html" %}{% endwith %}
+{% endblock %}

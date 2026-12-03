@@ -1,0 +1,9 @@
+{# Previous / next for a list. `pager` comes from make_pager(); `base` is the page's path. #}
+{% if pager.pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  <span class="small">Showing {{ pager.first }}–{{ pager.last }} of {{ pager.total }}</span>
+  {% if pager.page > 1 %}<a class="button secondary" href="{{ base }}?{{ pager.qs }}{{ '&' if pager.qs }}page={{ pager.page - 1 }}">← Newer</a>{% endif %}
+  <span>Page {{ pager.page }} of {{ pager.pages }}</span>
+  {% if pager.page < pager.pages %}<a class="button secondary" href="{{ base }}?{{ pager.qs }}{{ '&' if pager.qs }}page={{ pager.page + 1 }}">Older →</a>{% endif %}
+</nav>
+{% elif pager.total %}<p class="small">{{ pager.total }} request(s)</p>{% endif %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Sign in – Procurement Tracker{% endblock %}
+{% block content %}
+<div class="signin">
+<h1>Sign in</h1>
+{% if sso %}
+<p><a class="button" href="/login/microsoft">Sign in with Microsoft</a></p>
+<p class="help">Use your organization account. Or sign in with a local test account below.</p>
+{% endif %}
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" action="/login" class="card stack">
+  {% include "_csrf.html" %}
+  <label for="login-email">Email <input id="login-email" name="email" type="email" autocomplete="username" value="{{ email or "" }}" required></label>
+  <label for="login-password">Password <input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
+  <button>Sign in</button>
+</form>
+<p class="help">Local accounts are for testing. Ask a Procurement or Finance admin if you need one or are locked out.</p>
+</div>
+{% endblock %}

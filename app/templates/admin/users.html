@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Users</h1>
+<p class="help">People appear here when they first sign in. Add someone by email ahead of time so they can be made a project lead or group member before their first sign-in. Admin rights for Entra users come from Entra ID app roles (Procurement.Admin, Finance.Admin) and refresh at each sign-in.</p>
+{% if local_auth %}<p class="help"><strong>Local accounts are on (testing).</strong> Give someone a temporary password under “Local password”; they must choose their own at first sign-in. Roles can be ticked here for accounts that don't sign in with Entra. You can't change your own roles.</p>{% endif %}
+<form method="post" action="/admin/users" class="inline">{% include "_csrf.html" %}
+  <input name="email" type="email" placeholder="email@company" required><input name="display_name" placeholder="Last, First" required><button class="secondary">Add person</button></form>
+<table class="list"><thead><tr><th>Name</th><th>Email</th><th>Roles</th>{% if local_auth %}<th>Local password</th>{% endif %}<th>Groups</th><th>Approval limit ($)</th><th>Out of office</th><th>Last sign-in</th><th>Active</th><th></th></tr></thead><tbody>
+{% for u in rows %}
+<tr>
+<td><input form="f-users-{{ u.id if u else "new" }}" name="display_name" value="{{ u.display_name }}"></td><td>{% if u.email.endswith("@imported.invalid") %}<input form="f-users-{{ u.id }}" name="email" type="email" placeholder="real email" aria-label="email"><div class="small">placeholder from PR Log import</div>{% else %}{{ u.email }}{% endif %}</td><td>{% if local_auth and u.oid is none and u.id != user.id %}
+  <label class="inline"><input form="f-users-{{ u.id }}" type="checkbox" name="role_procurement_admin" {% if u.is_procurement_admin %}checked{% endif %}> Procurement admin</label>
+  <label class="inline"><input form="f-users-{{ u.id }}" type="checkbox" name="role_finance_admin" {% if u.is_finance_admin %}checked{% endif %}> Finance admin</label>
+{% else %}{{ u.roles or "—" }}{% endif %}</td>
+{% if local_auth %}<td class="small">{% if u.password_hash %}{{ "temporary" if u.must_change_password else "set" }}{% else %}none{% endif %}
+  {% if u.id != user.id %}<details><summary>set temporary</summary><form method="post" action="/admin/users/{{ u.id }}/password">{% include "_csrf.html" %}
+  <input type="password" name="password" autocomplete="new-password" minlength="12" required aria-label="temporary password"><button class="secondary">Set</button></form></details>{% endif %}</td>{% endif %}
+<td class="small">{{ u.groups|map(attribute="name")|join(", ") }}</td><td><input form="f-users-{{ u.id if u else "new" }}" name="approval_limit" inputmode="decimal" size="9" value="{{ u.approval_limit if u.approval_limit is not none else "" }}" placeholder="no limit"></td>
+<td class="small">{% if u.delegate_until %}→ {{ u.delegate.display_name }} until {{ u.delegate_until }}{% endif %}
+  <details><summary>set</summary><form method="post" action="/admin/users/{{ u.id }}/delegation">{% include "_csrf.html" %}
+  <select name="delegate_id"><option value="">— none (clear) —</option>{% for d in rows %}{% if d.id != u.id and d.is_active %}<option value="{{ d.id }}" {% if u.delegate_id == d.id %}selected{% endif %}>{{ d.display_name }}</option>{% endif %}{% endfor %}</select>
+  <input type="date" name="until" value="{{ u.delegate_until or "" }}" aria-label="until"><button class="secondary">Save</button></form></details></td>
+<td class="small">{{ u.last_login_at|utc or "never" }}</td>
+<td><input form="f-users-{{ u.id if u else "new" }}" type="checkbox" name="is_active" {% if u.is_active %}checked{% endif %} aria-label="active"></td><td><form id="f-users-{{ u.id if u else "new" }}" method="post" action="/admin/users">{% include "_csrf.html" %}<input type="hidden" name="id" value="{{ u.id }}"><button class="secondary">Save</button></form></td></tr>
+{% endfor %}</tbody></table>
+{% endblock %}

@@ -1,0 +1,18 @@
+# smoke-landing: staging deployment of the Procurement Tracker on Cloud Run.
+# Only values that differ from the defaults. NON-secret settings only; secrets come from
+# Google Secret Manager (see docs/runbooks/smoke-landing.md for the names).
+health_path: /health      # not /healthz: Cloud Run reserves paths ending in "z" (404)
+max_instances: 1        # SQLite fallback and in-container uploads are per-instance
+zap: true               # server-rendered HTML app
+shared_secrets: []
+env:
+  PT_ENV: staging           # never the dev login; starts before every secret exists (app/config.py)
+  PT_MAIL_BACKEND: log      # staging doesn't send real email
+  PT_RUN_MAILER: "true"     # process queued email + hourly reminders in the container (see Admin > Email)
+  PT_SEED_ON_START: "true"  # load the starting accounts/projects/routing (safe to repeat)
+  PT_SEED_DEMO_USERS: "true"  # example people (no passwords until an admin sets them)
+  PT_SEED_DEMO_DATA: "true"  # example requests in every stage, with line photos (fictional)
+  PT_LOCAL_AUTH: "true"     # email + password test accounts; Entra SSO is optional alongside
+  PT_LOCAL_ADMIN_EMAIL: staging-admin@example.com  # first admin; its password is the PT_LOCAL_ADMIN_PASSWORD secret
+  FORWARDED_ALLOW_IPS: "*"  # only Cloud Run's front end can reach the container
+  WEB_CONCURRENCY: "1"      # one worker: a throwaway SQLite database and 512Mi

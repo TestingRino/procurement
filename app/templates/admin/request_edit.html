@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Admin edit: {{ req.ref }}</h1>
+<p class="help">Every change is recorded with your reason. If you raise the total while the request is in approval or approved, approvals restart automatically.</p>
+<form method="post" action="/admin/requests/{{ req.id }}/edit" class="request-form">
+  {% include "_csrf.html" %}
+  <fieldset><legend>Admin</legend>
+    <div class="grid3">
+      <label>PR number <input name="pr_number" value="{{ req.pr_number or "" }}"></label>
+      <label>Buyer (processed by) <select name="buyer_id"><option value="">—</option>{% for u in all_users %}<option value="{{ u.id }}" {% if req.buyer_id == u.id %}selected{% endif %}>{{ u.display_name }}</option>{% endfor %}</select></label>
+      <label>Requestor <input value="{{ req.requestor.display_name }}" disabled></label>
+    </div>
+  </fieldset>
+  {% include "requests/_fields.html" %}
+  <fieldset><legend>Contract (Direct)</legend>
+    <div class="grid3">
+      <label>Prime contract <input name="prime_contract" value="{{ req.prime_contract }}"></label>
+      <label>DPAS rating <input name="dpas_rating" value="{{ req.dpas_rating }}" placeholder="e.g. DO-A7; blank = unrated"></label>
+    </div>
+    <label>Flowdown clauses to put on the PO <textarea name="flowdown_clauses" rows="3">{{ req.flowdown_clauses }}</textarea></label>
+    <label class="inline"><input type="checkbox" name="flowdowns_confirmed" {% if req.flowdowns_confirmed %}checked{% endif %}> I confirm the flowdowns and DPAS rating (if any) are on the PO</label>
+  </fieldset>
+  <fieldset><legend>Ordering (PR Log)</legend>
+    <div class="grid3">
+      <label>Vendor <select name="vendor_id"><option value="">— choose —</option>{% for v in vendors %}<option value="{{ v.id }}" {% if req.vendor_id == v.id %}selected{% endif %}>{{ v.name }}{% if v.business_size %} ({{ v.business_size }}){% endif %}{% if v.sam_excluded %} — EXCLUDED{% endif %}</option>{% endfor %}</select>
+        <span class="small">Not listed? <a href="/admin/vendors">Add it under Vendors</a> (with UEI, size and SAM check).</span></label>
+      <label>PO number <input name="po_number" value="{{ req.po_number }}"></label>
+      <label>Final order amount <input name="final_order_amount" inputmode="decimal" value="{{ req.final_order_amount if req.final_order_amount is not none else "" }}"></label>
+      <label>Payment method <select name="payment_method"><option value="">—</option><option value="invoice" {% if req.payment_method and req.payment_method.value == "invoice" %}selected{% endif %}>Invoice / AP</option><option value="pcard" {% if req.payment_method and req.payment_method.value == "pcard" %}selected{% endif %}>Purchase card</option></select></label>
+      <label>Method ordered by <input name="order_method" value="{{ req.order_method }}" placeholder="vendor portal, email, phone..."></label>
+      <label>Confirmation no. <input name="confirmation_number" value="{{ req.confirmation_number }}"></label>
+    </div>
+    <label>Price reasonableness (required above the price-analysis threshold): how do you know the price is fair?
+      <textarea name="price_reasonableness" rows="3" placeholder="3 quotes compared (attached); GSA schedule price; same as last purchase in May...">{{ req.price_reasonableness }}</textarea></label>
+    <p class="help">Raising the amount more than the tolerance above what was approved starts re-approval automatically. Receipt is confirmed by the requestor on the request page.</p>
+  </fieldset>
+  <label>Reason for this edit (required, kept in history) <input name="reason" required></label>
+  <div class="actions"><button>Save changes</button> <a href="/requests/{{ req.id }}">Cancel</a></div>
+</form>
+{% endblock %}

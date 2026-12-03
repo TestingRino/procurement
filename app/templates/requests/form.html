@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{% if req.id %}Edit {{ req.ref }}{% else %}New purchase request{% endif %}</h1>
+{% if not req.id %}
+<details class="card"><summary>Start from an Excel PR form (the old template)</summary>
+<form method="post" action="/requests/import-form" enctype="multipart/form-data" class="inline">
+  <input type="hidden" name="{{ CSRF_FIELD }}" value="{{ csrf_token }}">
+  <input type="file" name="file" accept=".xlsx" required aria-label="PR form file"><button class="secondary">Create draft from form</button>
+</form>
+<p class="help">Line items, links, accounts, delivery details, shipping, tax and special instructions are copied into a draft. The original form is kept with the request, and any item pictures on its Supporting Detail sheet become photos on their lines. You then add the need-by date, category and how the vendor was chosen.</p>
+</details>
+{% endif %}
+{% if req.status.value == "returned" %}<div class="flash info">This request was returned for changes. Fix it and resubmit; approvals will start again.</div>{% endif %}
+<form method="post" action="{% if req.id %}/requests/{{ req.id }}/edit{% else %}/requests/new{% endif %}" class="request-form">
+  {% include "_csrf.html" %}
+  {% with show_requested_for = (not req.id or req.status.value == "draft") %}{% include "requests/_fields.html" %}{% endwith %}
+  <p class="help">After saving, you can attach quotes and specs and add photos to each line on the request page.</p>
+  <div class="actions">
+    <button name="action" value="save" class="secondary">Save draft</button>
+    <button name="action" value="submit">Save and choose approvers</button>
+  </div>
+</form>
+{% endblock %}

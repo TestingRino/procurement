@@ -1,0 +1,5 @@
+# Template for deploy/secrets/app_secrets.sh (mode 600). Fill in on the server only; never commit.
+export PT_SESSION_SECRET=''     # python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+export PT_OIDC_CLIENT_SECRET='' # Entra app registration -> Certificates & secrets
+export PT_SMTP_USERNAME=''
+export PT_SMTP_PASSWORD=''

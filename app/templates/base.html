@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
+<title>{% block title %}Procurement Tracker{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/htmx-2.0.10.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body hx-headers='{"{{ CSRF_HEADER }}": "{{ csrf_token }}"}'>
+<header class="top">
+  <a class="brand" href="/">Procurement Tracker</a>
+  {% if user %}
+  {% macro nav(href, label) -%}
+    {%- set here = request.url.path -%}
+    <a href="{{ href }}"{% if here == href or (href not in ("/", "/admin") and here.startswith(href)) %} aria-current="page"{% endif %}>{{ label }}</a>
+  {%- endmacro %}
+  <nav aria-label="Main">
+    {{ nav("/", "My requests") }}
+    {{ nav("/approvals", "Approvals") }}
+    {{ nav("/requests/new", "New request") }}
+    {{ nav("/me", "Out of office") }}
+    {% if user.is_admin %}
+      <span class="nav-sep" aria-hidden="true"></span>
+      {{ nav("/admin", "All requests") }}
+      {{ nav("/admin/queue", "PR Tracker") }}
+      {{ nav("/admin/vendors", "Vendors") }}
+      {{ nav("/admin/reports", "Reports") }}
+      {{ nav("/admin/routing", "Routing") }}
+      {{ nav("/admin/reference", "Reference data") }}
+      {{ nav("/admin/users", "Users") }}
+      {{ nav("/admin/email", "Email") }}
+      {{ nav("/admin/status", "Status") }}
+    {% endif %}
+  </nav>
+  <form method="get" action="/search" class="search"><input name="q" placeholder="PR no. or title" aria-label="Search"></form>
+  <form method="post" action="/logout" class="logout">
+    <input type="hidden" name="{{ CSRF_FIELD }}" value="{{ csrf_token }}">
+    <span class="who">{{ user.display_name }}{% if user.is_admin %} <span class="role-chip">admin</span>{% endif %}</span>
+    <button class="link">Sign out</button>
+  </form>
+  {% endif %}
+</header>
+<main>
+{% for m in messages %}<div class="flash {{ m.kind }}" role="status">{{ m.message }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Development sign-in</h1>
+<p class="warn">Development mode: no password. This page does not exist when <code>PT_AUTH_MODE=oidc</code>.</p>
+{% if not users %}<p>No users yet. Run <code>python -m app.cli seed</code> then <code>python -m app.cli demo-users</code>.</p>{% endif %}
+<form method="post" action="/dev-login">
+  {% include "_csrf.html" %}
+  <select name="user_id">{% for u in users %}<option value="{{ u.id }}">{{ u.display_name }} — {{ u.email }}{% if u.roles %} [{{ u.roles }}]{% endif %}</option>{% endfor %}</select>
+  <button>Sign in</button>
+</form>
+{% endblock %}

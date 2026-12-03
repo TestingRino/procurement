@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Approval routing</h1>
+{% for p in problems %}<div class="flash error">{{ p }}</div>{% endfor %}
+{% if po_warning %}<div class="flash warn">{{ po_warning }}</div>{% endif %}
+<p class="help">Each request gets at most {{ max_approvers }} approvers. Steps run in order. Changes apply to requests submitted (or restarted) after you save. Nobody approves their own request, and one person approves at most one step per request.</p>
+{% for ct in ["direct", "indirect"] %}
+<section class="card">
+<h2>{{ ct|title }} requests</h2>
+<form method="post" action="/admin/routing/rules">
+  {% include "_csrf.html" %}<input type="hidden" name="cost_type" value="{{ ct }}">
+  <table class="list"><thead><tr><th>#</th><th>Approver type</th><th>Label shown to people</th><th>Group / person (for group or person types)</th></tr></thead><tbody>
+  {% set ct_rules = rules|selectattr("cost_type.value", "equalto", ct)|list %}
+  {% for i in range(max_approvers) %}{% set r = ct_rules[i] if i < ct_rules|length else none %}
+  <tr><td>{{ i + 1 }}</td>
+    <td><select name="kind"><option value="">— none —</option>{% for k in kinds %}{% if ct == "direct" or k.value not in ("project_lead", "program_lead") %}<option value="{{ k.value }}" {% if r and r.kind == k %}selected{% endif %}>{{ k.value.replace("_", " ")|title }}</option>{% endif %}{% endfor %}</select></td>
+    <td><input name="label" value="{{ r.label if r else "" }}"></td>
+    <td><select name="target"><option value="">—</option>
+      <optgroup label="Groups">{% for g in all_groups %}<option value="g:{{ g.id }}" {% if r and r.group_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</optgroup>
+      <optgroup label="People">{% for u in all_users %}<option value="u:{{ u.id }}" {% if r and r.user_id == u.id %}selected{% endif %}>{{ u.display_name }}</option>{% endfor %}</optgroup></select></td></tr>
+  {% endfor %}
+  </tbody></table>
+  <button>Save {{ ct }} routing</button>
+</form>
+</section>
+{% endfor %}
+
+<section class="card">
+<h2>Thresholds, reminders and numbering</h2>
+<form method="post" action="/admin/routing/threshold" class="grid3">
+  {% include "_csrf.html" %}
+  <label>Add an extra approver when the total is above ($) <input name="threshold_amount" inputmode="decimal" value="{{ settings.threshold_amount if settings.threshold_amount is not none else "" }}" placeholder="blank = off"></label>
+  <label>Extra approver group <select name="threshold_group_id"><option value="">— none —</option>{% for g in all_groups %}<option value="{{ g.id }}" {% if settings.threshold_group_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></label>
+  <label>Label <input name="threshold_label" value="{{ settings.threshold_label }}"></label>
+  <label>Fiscal year starts in month (1–12) <input name="fiscal_year_start_month" type="number" min="1" max="12" value="{{ settings.fiscal_year_start_month }}"></label>
+  <label>Re-approve when the cost rises more than (%) above the approved amount <input name="overrun_tolerance_pct" inputmode="decimal" value="{{ settings.overrun_tolerance_pct|qty }}" required></label>
+  <label>Price-reasonableness note required above ($) <input name="price_analysis_threshold" inputmode="decimal" value="{{ settings.price_analysis_threshold if settings.price_analysis_threshold is not none else "" }}" placeholder="blank = never required"></label>
+  <label>Vendor SAM.gov check must be newer than (days) <input name="sam_check_max_age_days" type="number" min="1" value="{{ settings.sam_check_max_age_days }}" required></label>
+  <div><button>Save settings</button></div>
+</form>
+</section>
+
+<section class="card" id="procedure">
+<h2>Procurement procedure</h2>
+<p class="help">These follow the Procurement procedure: who is told when a request is approved or received, when an RFQ is needed, when a PO number and Procurement Management review are needed.</p>
+<form method="post" action="/admin/routing/procedure" class="grid3">
+  {% include "_csrf.html" %}
+  <label>Procurement shared mailbox <input name="procurement_mailbox" type="email" value="{{ settings.procurement_mailbox }}" placeholder="pr@yourdomain"><span class="small">Told when a request is fully approved and when items are received. Blank = every procurement admin.</span></label>
+  <label>RFQ needed for Direct at or over ($) <input name="rfq_direct_threshold" inputmode="decimal" value="{{ settings.rfq_direct_threshold if settings.rfq_direct_threshold is not none else "" }}" placeholder="blank = never"></label>
+  <label>RFQ needed for Indirect at or over ($) <input name="rfq_indirect_threshold" inputmode="decimal" value="{{ settings.rfq_indirect_threshold if settings.rfq_indirect_threshold is not none else "" }}" placeholder="blank = never"><span class="small">Unless a sole-source / brand-name justification was given, or it's on an existing agreement.</span></label>
+  <label>PO number and PO review at or over ($) <input name="po_threshold" inputmode="decimal" value="{{ settings.po_threshold if settings.po_threshold is not none else "" }}" placeholder="blank = never"></label>
+  <label>Draft POs are reviewed by <select name="po_review_group_id"><option value="">— nobody (no review) —</option>{% for g in all_groups %}<option value="{{ g.id }}" {% if settings.po_review_group_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select><span class="small">Any member except the Rep who prepared the PO. Members must be procurement admins.</span></label>
+  <div><button>Save procedure settings</button></div>
+</form>
+</section>
+
+<section class="card" id="notifications">
+<h2>Email notifications and reminders</h2>
+<p class="help">Approvers and reviewers are always emailed when a request reaches them, and requestors when it is approved, rejected, returned, ordered or received. Buyers are emailed when a request is assigned to them. <a href="/admin/email">See sent email</a>.</p>
+<form method="post" action="/admin/routing/notifications">
+  {% include "_csrf.html" %}
+  <h3>Requestor updates</h3>
+  <div class="stack-checks">
+  <label class="inline"><input type="checkbox" name="notify_on_submit" {% if settings.notify_on_submit %}checked{% endif %}> Email the requestor a confirmation when they submit, listing the approval steps</label>
+  <label class="inline"><input type="checkbox" name="notify_on_step" {% if settings.notify_on_step %}checked{% endif %}> Email the requestor as each review or approval step is done</label>
+  </div>
+  <h3>Approver reminders</h3>
+  <div class="grid4">
+  <label>First reminder to the approver after (business days) <input name="reminder_after_days" type="number" min="0" max="60" value="{{ settings.reminder_after_days }}" required><span class="small">0 = no reminders</span></label>
+  <label>Then remind again every (business days) <input name="reminder_repeat_days" type="number" min="1" max="30" value="{{ settings.reminder_repeat_days }}" required></label>
+  <label>Most reminders per step <input name="reminder_max" type="number" min="0" max="50" value="{{ settings.reminder_max }}" required><span class="small">0 = no limit</span></label>
+  <label>Escalate to admins after (business days) <input name="escalate_after_days" type="number" min="0" max="60" value="{{ settings.escalate_after_days }}" required><span class="small">0 = never; sent once per step</span></label>
+  </div>
+  <div class="actions"><button>Save notification settings</button></div>
+</form>
+<p class="help">Reminders count weekdays only and go out with the hourly reminder run. A step that is reassigned or delegated starts counting again.</p>
+</section>
+
+<section class="card" id="categories">
+<h2>Purchase categories and reviews</h2>
+<p class="help">Requestors pick a category. A category with a review group (e.g. IT / Security for hardware and software) gets that review <strong>before</strong> the approvers; the review doesn't count toward the {{ max_approvers }}-approver limit.</p>
+<table class="list"><thead><tr><th>Category</th><th>Review group</th><th>Review label</th><th>Active</th><th></th></tr></thead><tbody>
+{% for c in categories + [none] %}{% set fid = "f-cat-" ~ (c.id if c else "new") %}
+<tr><td><input form="{{ fid }}" name="name" value="{{ c.name if c else "" }}" placeholder="New category"></td>
+<td><select form="{{ fid }}" name="review_group_id"><option value="">— no review —</option>{% for g in all_groups %}<option value="{{ g.id }}" {% if c and c.review_group_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+<td><input form="{{ fid }}" name="review_label" value="{{ c.review_label if c else "" }}" placeholder="e.g. IT / Security review"></td>
+<td>{% if c %}<input form="{{ fid }}" type="checkbox" name="is_active" {% if c.is_active %}checked{% endif %} aria-label="active">{% endif %}</td>
+<td><form id="{{ fid }}" method="post" action="/admin/categories">{% include "_csrf.html" %}<input type="hidden" name="id" value="{{ c.id if c else "" }}"><button class="secondary">{{ "Save" if c else "Add" }}</button></form></td></tr>
+{% endfor %}</tbody></table>
+</section>
+
+<section class="card" id="groups">
+<h2>Approval groups</h2>
+<p class="help">Any one member of a group can approve a group step. Keep at least two people in each group so approvals don't stall during leave.</p>
+{% for g in groups + [none] %}
+<form method="post" action="/admin/groups" class="group-form">
+  {% include "_csrf.html" %}<input type="hidden" name="id" value="{{ g.id if g else "" }}">
+  <label>Name <input name="name" value="{{ g.name if g else "" }}" placeholder="New group name"></label>
+  {% if g %}<label class="inline"><input type="checkbox" name="is_active" {% if g.is_active %}checked{% endif %}> active</label>{% endif %}
+  <label>Members <select name="member_ids" multiple size="5">{% for u in all_users %}<option value="{{ u.id }}" {% if g and u in g.members %}selected{% endif %}>{{ u.display_name }}</option>{% endfor %}</select></label>
+  <button class="secondary">{{ "Save" if g else "Add group" }}</button>
+</form>
+{% endfor %}
+</section>
+{% endblock %}

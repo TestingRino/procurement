@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row-between"><h1>All requests</h1><span class="actions"><a class="button secondary" href="/admin/export/procurement-logs.xlsx">Export logs (Excel)</a><a class="button secondary" href="/admin/export/pr-log.csv">PR Log (CSV)</a></span></div>
+{% for p in config_problems %}<div class="flash error">Routing problem: {{ p }} <a href="/admin/routing">Fix it</a></div>{% endfor %}
+{% if needs_routing %}
+<section class="callout warn"><h2>Needs an approver ({{ needs_routing|length }})</h2><ul>
+{% for s in needs_routing %}<li><a href="/requests/{{ s.request.id }}#approvals">{{ s.request.ref }} – {{ s.request.title }}</a>: step {{ s.sequence }} ({{ s.label }}) — {{ s.comment }}</li>{% endfor %}
+</ul></section>
+{% endif %}
+<p class="counts">{% for st, label in STATUS_LABELS.items() if counts.get(st) %}<a href="/admin?status={{ st.value }}">{{ label }}: {{ counts[st] }}</a>{% endfor %}</p>
+<form method="get" class="filters">
+  <select name="status"><option value="">Any status</option><option value="open" {% if f.status == "open" %}selected{% endif %}>Open (in approval / approved / ordered)</option>
+  {% for st, label in STATUS_LABELS.items() %}<option value="{{ st.value }}" {% if f.status == st.value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <select name="cost_type"><option value="">Direct + Indirect</option><option value="direct" {% if f.cost_type == "direct" %}selected{% endif %}>Direct</option><option value="indirect" {% if f.cost_type == "indirect" %}selected{% endif %}>Indirect</option></select>
+  <select name="project_id"><option value="">Any project</option>{% for p in projects %}<option value="{{ p.id }}" {% if f.project_id == p.id|string %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+  <input name="q" value="{{ f.q }}" placeholder="PR, title, vendor, PO, requestor">
+  <button class="secondary">Filter</button>
+</form>
+{% with base = "/admin" %}{% include "_pager.html" %}{% endwith %}
+{% include "requests/_table.html" %}
+{% with base = "/admin" %}{% include "_pager.html" %}{% endwith %}
+{% endblock %}

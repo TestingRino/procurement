@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Out of office</h1>
+<p class="help">While you're away, approvals that would come to you go to the person you choose. Approvals already waiting on you move to them now. Delegation ends automatically after the last day.</p>
+{% if user.active_delegate(today) %}
+<div class="flash info">Your approvals go to <strong>{{ user.delegate.display_name }}</strong> through {{ user.delegate_until }}.</div>
+<form method="post" action="/me/delegation">{% include "_csrf.html" %}<input type="hidden" name="delegate_id" value=""><button class="secondary">I'm back – stop delegating</button></form>
+{% endif %}
+<form method="post" action="/me/delegation" class="card grid3">{% include "_csrf.html" %}
+  <label>Send my approvals to <select name="delegate_id" required><option value="">— choose —</option>{% for u in people %}<option value="{{ u.id }}" {% if user.delegate_id == u.id %}selected{% endif %}>{{ u.display_name }}</option>{% endfor %}</select></label>
+  <label>Last day out <input type="date" name="until" min="{{ today }}" value="{{ user.delegate_until or "" }}" required></label>
+  <div><button>Save</button></div>
+</form>
+{% if user.approval_limit is not none %}<p class="small">Your approval limit is {{ user.approval_limit|money }}. Larger requests go to someone with higher authority.</p>{% endif %}
+{% if local_auth %}<p><a href="/me/password">Change your local password</a></p>{% endif %}
+{% endblock %}

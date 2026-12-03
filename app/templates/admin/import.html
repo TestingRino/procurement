@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Import</h1>
+{% if not plan %}
+<p class="help">Export the project list or chart of accounts from Costpoint to <strong>CSV or Excel (.xlsx)</strong> and upload it here. You'll see a preview of every change before anything is saved. Rows are matched to existing records by number; nothing is deleted, and old requests keep their project or account.</p>
+<section class="card">
+<form method="post" action="/admin/import/preview" enctype="multipart/form-data" class="grid2">
+  {% include "_csrf.html" %}
+  <label>What does the file contain?
+    <select name="kind" id="import-kind"><option value="projects">Projects (Costpoint export)</option><option value="accounts">Accounts (Costpoint export)</option><option value="pr_log">PR Log – existing PRs and history</option></select></label>
+  <label>File (.csv or .xlsx) <input type="file" name="file" accept=".csv,.xlsx,.txt" required></label>
+  <label>For accounts with no Direct/Indirect column, treat them as
+    <select name="default_cost_type"><option value="">— the file has a type column —</option><option value="direct">Direct</option><option value="indirect">Indirect</option></select></label>
+  <label class="inline"><input type="checkbox" name="close_completed" checked> PR Log: mark orders with a received date as Closed (untick to leave them Received for closeout)</label>
+  <label class="inline"><input type="checkbox" name="deactivate_missing"> Deactivate active records that are <strong>not</strong> in this file (use only with a complete export)</label>
+  <div><button>Preview import</button></div>
+</form>
+</section>
+<section class="card">
+<h2>PR Log (existing PRs and history)</h2>
+<p class="help">Upload <strong>PRLog.xlsx</strong> (or a CSV of it). Each row becomes a request with its original PR number, date, requestor, total, PO, final amount, vendor and size, project/account, received date, notes, method, confirmation number and buyer. The original row is kept in each request's history. Approvals happened outside the tracker, so imported requests have no approval steps.</p>
+<ul class="help">
+<li>PR numbers already in the tracker are skipped, so importing an updated log again only adds new rows.</li>
+<li>Requestors are matched to users by name; unknown people get an inactive placeholder (set their email on the Users page).</li>
+<li>Unknown projects and accounts are added as <strong>inactive</strong>; unknown vendors are added to the vendor list without a SAM check.</li>
+<li>Rows with a received date → Closed; with a PO or final amount → Ordered; otherwise → Approved – awaiting order. New PR numbers continue after the highest imported number.</li>
+</ul>
+<p class="help">For a single PR still on the old Excel form, use <a href="/requests/new">New request → Start from an Excel PR form</a> instead.</p>
+</section>
+<section class="card">
+<h2>Columns the import recognises</h2>
+<p class="help">Header names are matched ignoring case, spaces and underscores. Title lines above the header row are fine. Extra columns are ignored.</p>
+<table class="list small"><thead><tr><th>Field</th><th>Projects: accepted headers</th><th>Accounts: accepted headers</th></tr></thead><tbody>
+<tr><td>Number (required)</td><td>Project ID, PROJ_ID, Project Number, Project Code, WBS1</td><td>Account ID, ACCT_ID, Account Number, Account</td></tr>
+<tr><td>Name (required)</td><td>Project Name, PROJ_NAME, Name, Description</td><td>Account Name, ACCT_NAME, Name, Description</td></tr>
+<tr><td>Active</td><td colspan="2">Active, ACTIVE_FL, Status, Allow Charges (ALLOW_CHARGES_FL) — values N / No / False / 0 / Inactive / Closed / Dormant mean inactive; blank means active</td></tr>
+<tr><td>Program</td><td>Program, Program Name, Top Level Project, Contract Name</td><td>—</td></tr>
+<tr><td>Leads (optional)</td><td>Project Lead Email / PM Email; Program Lead Email</td><td>—</td></tr>
+<tr><td>Direct / Indirect</td><td>—</td><td>Cost Type, Type, Direct/Indirect (values starting with D or I)</td></tr>
+</tbody></table>
+</section>
+{% else %}
+<p>File <strong>{{ pending.filename }}</strong> ({{ plan.kind }}). Columns used:
+{% for f, h in plan.columns.items() %}<span class="badge">{{ f }} ← “{{ h }}”</span> {% endfor %}</p>
+<p class="counts"><span>Add: {{ plan.count("add") }}</span><span>Update: {{ plan.count("update") }}</span><span>Deactivate: {{ plan.count("deactivate") }}</span><span>Unchanged: {{ plan.count("unchanged") }}</span><span>Skipped: {{ plan.count("skip") }}</span></p>
+<div class="actions">
+  {% if plan.has_writes %}
+  <form method="post" action="/admin/import/apply">{% include "_csrf.html" %}<input type="hidden" name="token" value="{{ pending.token }}"><button>Apply these changes</button></form>
+  {% else %}<p>Nothing to change — the app already matches this file.</p>{% endif %}
+  <a class="button secondary" href="/admin/import">Start over</a>
+</div>
+<div class="scroll"><table class="list">
+<thead><tr><th>Row</th><th>Change</th><th>Number</th><th>Name</th><th>Details</th></tr></thead><tbody>
+{% for c in plan.changes if c.action != "unchanged" %}
+<tr><td>{{ c.row }}</td><td><span class="status s-{{ {'add': 'approved', 'update': 'returned', 'deactivate': 'cancelled', 'skip': 'rejected'}[c.action] }}">{{ c.action }}</span></td>
+<td>{{ c.number }}</td><td>{{ c.name }}</td><td class="small">{{ c.details|join("; ") }}</td></tr>
+{% else %}<tr><td colspan="5" class="empty">No changes.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

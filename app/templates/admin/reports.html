@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row-between"><h1>Reports</h1>
+<form method="get" class="inline"><label>Fiscal year <select name="fy">{% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>FY{{ y }}</option>{% endfor %}</select></label><button class="secondary">Show</button></form></div>
+<p class="help">Requests submitted in {% if year %}FY{{ year }}{% else %}any year{% endif %}: {{ r.count }}. Committed spend (approved and later, using the highest of request total, final order amount and invoices): <strong>{{ r.committed_total|money }}</strong>.</p>
+<p class="counts">{% for label, n in r.counts.items() %}<span>{{ label }}: {{ n }}</span>{% endfor %}</p>
+
+{% macro bars(rows, title) %}
+<section class="card"><h2>{{ title }}</h2>
+<table class="list small"><tbody>
+{% for row in rows %}<tr><td>{{ row.label }}</td><td class="bar"><meter min="0" max="1" value="{{ row.of_max }}"></meter></td><td class="num">{{ row.amount|money }}</td></tr>
+{% else %}<tr><td class="empty">No data.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endmacro %}
+
+<div class="cards">
+{{ bars(r.by_type, "By cost type") }}
+{{ bars(r.by_category, "By category") }}
+</div>
+{{ bars(r.by_project, "By project") }}
+{{ bars(r.by_account, "By account") }}
+
+<section class="card"><h2>Small-business spend (ordered and later)</h2>
+<p>Ordered total {{ r.ordered_total|money }}; small business (SB, SDB, WOSB, HZ, VO, SDVO) {{ r.small_total|money }}{% if r.small_pct is not none %} = <strong>{{ "%.1f"|format(r.small_pct) }}%</strong>{% endif %}. Business size comes from the vendor list at the time of order.</p>
+<table class="list small"><tbody>{% for row in r.by_size %}<tr><td>{{ row.label }}</td><td class="bar"><meter min="0" max="1" value="{{ row.of_max }}"></meter></td><td class="num">{{ row.amount|money }}</td></tr>{% endfor %}</tbody></table>
+</section>
+
+<section class="card"><h2>Cycle time (days)</h2>
+<table class="list"><thead><tr><th>Stage</th><th class="num">Requests</th><th class="num">Median</th><th class="num">Longest</th></tr></thead><tbody>
+{% for c in r.cycle %}<tr><td>{{ c.label }}</td><td class="num">{{ c.n }}</td><td class="num">{{ c.median if c.median is not none else "—" }}</td><td class="num">{{ c.max if c.max is not none else "—" }}</td></tr>{% endfor %}
+</tbody></table></section>
+
+<div class="cards">
+<section class="card"><h2>Approvals waiting longest</h2>
+<table class="list small"><tbody>{% for w in r.waiting %}<tr><td><a href="/requests/{{ w.step.request.id }}">{{ w.step.request.short_ref }}</a></td><td>{{ w.step.label }}: {{ w.step.assignee_label }}</td><td class="num">{{ w.days }} d</td></tr>{% else %}<tr><td class="empty">None waiting.</td></tr>{% endfor %}</tbody></table></section>
+<section class="card"><h2>Past need-by date, not yet ordered/received</h2>
+<table class="list small"><tbody>{% for x in r.late %}<tr><td><a href="/requests/{{ x.id }}">{{ x.short_ref }}</a></td><td>{{ x.title }}</td><td>{{ x.need_by_date }}</td><td>{{ x.status_label }}</td></tr>{% else %}<tr><td class="empty">None.</td></tr>{% endfor %}</tbody></table></section>
+</div>
+{% endblock %}

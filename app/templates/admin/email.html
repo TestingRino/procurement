@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Sent email</h1>
+<p class="help">The {{ msgs|length }} most recent emails the app queued, newest first. Approvals, reminders and status changes queue an email in the same step that records the change.
+{% if mail_backend == "log" %}<strong>This deployment doesn't send real email</strong> (<code>PT_MAIL_BACKEND=log</code>): messages are written to the server log and listed here as "logged".{% endif %}</p>
+<section class="panel"><h2>Outbox</h2>
+<div class="scroll"><table class="list">
+<thead><tr><th>Queued (UTC)</th><th>To</th><th>Subject</th><th>Status</th></tr></thead>
+<tbody>
+{% for m in msgs %}
+<tr>
+  <td class="small">{{ m.created_at|utc }}</td>
+  <td>{{ m.to_addr }}</td>
+  <td><details><summary class="link">{{ m.subject }}</summary><div class="pre small">{{ m.body }}</div></details></td>
+  <td>{% if m.sent_at %}<span class="status s-closed">{{ "logged" if mail_backend == "log" else "sent" }}</span>
+      {% elif m.attempts >= 5 %}<span class="status s-rejected" title="{{ m.last_error }}">failed</span>
+      {% elif m.attempts %}<span class="status s-returned" title="{{ m.last_error }}">retrying ({{ m.attempts }})</span>
+      {% else %}<span class="status s-draft">waiting to send</span>{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="4" class="empty">No email yet.</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+{% endblock %}

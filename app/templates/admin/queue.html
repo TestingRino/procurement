@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>PR Tracker</h1>
+<p class="help">Approved requests on their way to being ordered, received and closed, soonest need-by date first. A newly approved request waits for a Procurement Rep to check it and <strong>Accept</strong> it, which assigns the PR number and makes them its Rep. <a href="/admin/export/procurement-logs.xlsx">Export the logs (Excel)</a>.</p>
+{% for key, title in [("unassigned", "Waiting for a Procurement Rep"), ("mine", "My PRs"), ("others", "Other Reps' PRs"), ("imported", "Imported history still open")] %}
+{% if key == "imported" %}<details class="imported-group"><summary><h2>{{ title }} ({{ groups[key]|length }})</h2></summary>
+<p class="help">From the old PR Log: orders with no received date. Open one to record its receipt, cancel it or close it.</p>{% else %}
+<h2>{{ title }} ({{ groups[key]|length }})</h2>{% endif %}
+<div class="scroll"><table class="list">
+<thead><tr><th>PR</th><th>Title</th><th>Requestor</th><th class="num">Amount</th><th>Need by</th><th>Stage</th><th>Rep</th><th class="num">Days since approval</th><th>Next step</th>{% if key == "unassigned" %}<th></th>{% endif %}</tr></thead><tbody>
+{% for r in groups[key] %}{% set c = checklist(r) if key != "imported" else {"order": [], "close": ["Open it to record receipt or close it"]} %}
+<tr><td><a href="/requests/{{ r.id }}">{{ r.short_ref }}</a></td><td>{{ r.title }}</td><td>{{ r.requestor.display_name }}</td>
+<td class="num">{{ r.approval_amount|money }}</td>
+<td>{{ r.need_by_date or "—" }}{% if r.need_by_date and r.need_by_date < today %} <span class="badge st-late">late</span>{% endif %}</td>
+<td><span class="status s-ordered">{{ stage(r) }}</span></td>
+<td title="{{ r.buyer.display_name if r.buyer else '' }}">{{ r.buyer.display_name|initials if r.buyer else "—" }}</td>
+<td class="num">{{ age(r) if age(r) is not none else "" }}</td>
+<td class="small">{{ (c.order or c.close or ["Ready"])[0] }}{% if (c.order or c.close)|length > 1 %} (+{{ (c.order or c.close)|length - 1 }} more){% endif %}</td>
+{% if key == "unassigned" %}<td>{% if not r.is_party(user) and user.is_procurement_admin %}
+  {% if not r.pr_number %}<a class="button secondary" href="/requests/{{ r.id }}#procurement">Check and accept</a>
+  {% else %}<form method="post" action="/admin/requests/{{ r.id }}/buyer">{% include "_csrf.html" %}<input type="hidden" name="buyer_id" value="me"><button class="secondary">Take it</button></form>{% endif %}
+{% endif %}</td>{% endif %}
+</tr>
+{% else %}<tr><td colspan="10" class="empty">Nothing here.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if key == "imported" %}</details>{% endif %}
+{% endfor %}
+{% endblock %}

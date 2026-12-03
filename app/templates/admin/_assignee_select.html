@@ -1,0 +1,5 @@
+<select name="assignee" required>
+  <option value="">— person or group —</option>
+  <optgroup label="Groups (any member can approve)">{% for g in all_groups %}<option value="g:{{ g.id }}">{{ g.name }}</option>{% endfor %}</optgroup>
+  <optgroup label="People">{% for u in all_users %}{% if u.id != req.requestor_id %}<option value="u:{{ u.id }}">{{ u.display_name }}</option>{% endif %}{% endfor %}</optgroup>
+</select>

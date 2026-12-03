@@ -1,0 +1,218 @@
+{# Ordering, receiving, invoices, assets and closeout. Shown once the request is approved. #}
+{% set eff = (req.resume_status or req.status).value %}
+{% if eff in ("approved", "ordered", "received", "closed") %}
+
+<section class="panel" id="procurement"><h2>Procurement <span class="status s-ordered">{{ proc.stage }}</span></h2>
+{% set rep = proc.is_rep and eff != "closed" %}
+<p>Procurement Rep: <strong>{{ req.buyer.display_name if req.buyer else "not yet assigned" }}</strong>
+  {% if user.is_admin and not req.is_party(user) and eff != "closed" and req.pr_number %}
+    <form method="post" action="/admin/requests/{{ req.id }}/buyer" class="inline">{% include "_csrf.html" %}
+      <select name="buyer_id" aria-label="Procurement Rep"><option value="me">Me</option>{% for b in buyers %}{% if not req.is_party(b) %}<option value="{{ b.id }}" {% if req.buyer_id == b.id %}selected{% endif %}>{{ b.display_name }}</option>{% endif %}{% endfor %}<option value="">— nobody —</option></select>
+      <button class="secondary">Change</button></form>
+  {% endif %}</p>
+
+<ol class="proc-steps">
+  {# HR step 6 #}
+  <li class="{{ 'done' if req.pr_number else 'todo' }}"><div class="step-head"><strong>Check the PR and assign the PR number</strong>
+    {% if req.pr_number %}<span class="small">PR {{ req.pr_number }}{% if req.accepted_at %} · accepted {{ req.accepted_at|utc }}{% endif %}</span>{% endif %}</div>
+    {% if not req.pr_number and eff == "approved" %}
+      {% if rep %}
+      <div class="step-forms">
+        <form method="post" action="/admin/requests/{{ req.id }}/accept" class="inline">{% include "_csrf.html" %}
+          <label>PR number <input name="pr_number" placeholder="next number" size="9" pattern="[0-9]{3,4}-[0-9]{2}"></label>
+          <button>Accept and assign PR number</button></form>
+        <details class="inline-form"><summary class="button secondary">Return to requestor</summary>
+          <form method="post" action="/admin/requests/{{ req.id }}/procurement-return">{% include "_csrf.html" %}
+            <input name="comment" placeholder="What needs fixing (required)" required><button class="danger">Return</button></form></details>
+      </div>
+      <p class="help">Leave the PR number blank to get the next one. You become the Procurement Rep for this request.</p>
+      {% else %}<p class="small">Waiting for a Procurement Rep.</p>{% endif %}
+    {% endif %}
+  </li>
+
+  {# HR step 8 #}
+  {% set vetted = req.vendor_record and (proc.vetting|selectattr(1)|list|length == proc.vetting|length) %}
+  <li class="{{ 'done' if vetted else 'todo' }}"><div class="step-head"><strong>Vet the vendor</strong>
+    <span class="small">{% if req.vendor_record %}{{ req.vendor_record.name }}{% if req.vendor_record.business_size %} · {{ req.vendor_record.business_size }}{% endif %}{% if req.vendor_record.sam_expires_on %} · SAM registration expires {{ req.vendor_record.sam_expires_on }}{% endif %}{% else %}no vendor chosen{% endif %}</span></div>
+    <ul class="doc-checks">
+      {% for c, ok in proc.vetting %}<li class="{{ 'ok' if ok else 'missing-doc' }}">{{ "✓" if ok else "✗" }} {{ c }}</li>{% endfor %}
+      {% for c, ok in proc.new_vendor_docs %}<li class="{{ 'ok' if ok else 'optional-doc' }}">{{ "✓" if ok else "○" }} {{ c }} <span class="small">(new vendors)</span></li>{% endfor %}
+    </ul>
+    {% if rep and req.pr_number and eff == "approved" %}
+    <form method="post" action="/admin/requests/{{ req.id }}/vendor" class="inline">{% include "_csrf.html" %}
+      <select name="vendor_id" aria-label="Vendor"><option value="">— vendor —</option>{% for v in vendors %}<option value="{{ v.id }}" {% if req.vendor_id == v.id %}selected{% endif %}>{{ v.name }}</option>{% endfor %}</select>
+      <button class="secondary">Set vendor</button></form>
+    <p class="help">Run the SAM.gov Entity Information and Exclusions reports and ask the vendor for the Size and Socio form; attach them below under Files. Record the SAM expiration date and business size under <a href="/admin/vendors">Vendors</a>.</p>
+    {% endif %}
+  </li>
+
+  {# HR steps 9-12 #}
+  {% if proc.rfq_required or req.rfq_number %}
+  <li class="{{ 'done' if req.quotes|selectattr('selected')|list and req.selection_confirmed_by else 'todo' }}">
+    <div class="step-head"><strong>RFQ and quotes</strong>
+      <span class="small">{% if req.rfq_number %}RFQ {{ req.rfq_number }}{% if req.rfq_issued_on %} · sent {{ req.rfq_issued_on }}{% endif %}{% if req.rfq_due_on %} · due {{ req.rfq_due_on }}{% endif %}{% else %}needed: {{ req.cost_type.value }} at or over {{ proc.rfq_threshold|money }} without a sole-source justification{% endif %}</span></div>
+    {% if rep and req.pr_number and eff == "approved" %}
+      {% if not req.rfq_number %}
+      <form method="post" action="/admin/requests/{{ req.id }}/rfq-number" class="inline">{% include "_csrf.html" %}<button class="secondary">Get RFQ number</button></form>
+      {% else %}
+      <form method="post" action="/admin/requests/{{ req.id }}/rfq" class="inline">{% include "_csrf.html" %}
+        <label>RFQ sent <input type="date" name="issued" value="{{ req.rfq_issued_on or "" }}"></label>
+        <label>Quotes due <input type="date" name="due" value="{{ req.rfq_due_on or "" }}"></label>
+        <button class="secondary">Save dates</button></form>
+      {% if not proc.has_rfq_file %}<p class="small warn-text">Attach the RFQ under Files (category "RFQ").</p>{% endif %}
+      {% endif %}
+    {% endif %}
+    {% if req.quotes %}
+    <div class="scroll"><table class="list"><caption class="small">Summary of quotes</caption>
+      <thead><tr><th>Vendor</th><th class="num">Amount</th><th>Received</th><th>Notes</th><th>Selected</th></tr></thead><tbody>
+      {% for q in req.quotes|sort(attribute="amount") %}<tr><td>{{ q.vendor_name }}</td><td class="num">{{ q.amount|money }}</td><td>{{ q.received_on or "" }}</td><td class="small">{{ q.notes }}</td><td>{% if q.selected %}<span class="status s-closed">selected</span>{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>
+    {% if req.selection_confirmed_by %}<p class="small">Selection confirmed by Technical Lead {{ req.selection_confirmed_by }} on {{ req.selection_confirmed_on }}.</p>{% endif %}
+    {% endif %}
+    {% if rep and req.rfq_number and eff == "approved" %}
+    <details class="subform"><summary class="link">Add a quote</summary>
+      <form method="post" action="/admin/requests/{{ req.id }}/quotes" class="grid4">{% include "_csrf.html" %}
+        <label>Vendor <input name="vendor_name" required></label>
+        <label>Amount ($) <input name="amount" inputmode="decimal" required></label>
+        <label>Received <input type="date" name="received_on" value="{{ today }}"></label>
+        <label>Notes <input name="notes"></label>
+        <div><button class="secondary">Add quote</button></div></form></details>
+    {% if req.quotes %}
+    <details class="subform"><summary class="link">Record the selected bidder</summary>
+      <form method="post" action="/admin/requests/{{ req.id }}/quotes/select" class="grid4">{% include "_csrf.html" %}
+        <label>Selected quote <select name="quote_id" required>{% for q in req.quotes %}<option value="{{ q.id }}" {% if q.selected %}selected{% endif %}>{{ q.vendor_name }} – {{ q.amount|money }}</option>{% endfor %}</select></label>
+        <label>Confirmed by (Technical Lead) <input name="confirmed_by" value="{{ req.selection_confirmed_by or req.technical_poc }}" required></label>
+        <label>Confirmed on <input type="date" name="confirmed_on" value="{{ req.selection_confirmed_on or today }}"></label>
+        <div><button class="secondary">Save selection</button></div></form></details>
+    {% endif %}
+    {% endif %}
+  </li>
+  {% endif %}
+
+  {# HR steps 12-15 #}
+  {% if proc.po_required or req.po_number %}
+  <li class="{{ 'done' if req.po_executed_on else 'todo' }}"><div class="step-head"><strong>Purchase order</strong>
+    <span class="small">{% if req.po_number %}PO {{ req.po_number }}{% else %}PO number needed at or over {{ proc.po_threshold|money }}{% endif %}
+      {% if req.po_review_state == "pending" %} · in review by {{ proc.review_group or "Procurement Management" }}{% elif req.po_review_state == "approved" %} · approved by {{ req.po_reviewed_by.display_name }}{% elif req.po_review_state == "returned" %} · returned by {{ req.po_reviewed_by.display_name }}{% endif %}
+      {% if req.po_sent_on %} · sent {{ req.po_sent_on }}{% endif %}{% if req.po_executed_on %} · fully executed {{ req.po_executed_on }}{% endif %}</span></div>
+    {% if req.po_review_comment %}<p class="small">Reviewer: {{ req.po_review_comment }}</p>{% endif %}
+    {% if rep and req.pr_number and eff == "approved" %}
+      {% if not req.po_number %}
+      <form method="post" action="/admin/requests/{{ req.id }}/po-number" class="inline">{% include "_csrf.html" %}<button class="secondary">Get PO number</button></form>
+      {% elif req.po_review_state in ("", "returned") %}
+      <form method="post" action="/admin/requests/{{ req.id }}/po-review" class="inline">{% include "_csrf.html" %}<button class="secondary">Send draft PO for review</button></form>
+      {% if not proc.has_po_file %}<span class="small warn-text">Attach the draft PO under Files (category "Purchase order") first.</span>{% endif %}
+      {% endif %}
+    {% endif %}
+    {% if proc.can_review_po %}
+    <form method="post" action="/admin/requests/{{ req.id }}/po-decision" class="decide">{% include "_csrf.html" %}
+      <label>Comment <input name="comment" placeholder="Required to return"></label>
+      <div class="actions"><button name="decision" value="approve">Approve PO</button><button name="decision" value="return" class="secondary">Return to Rep</button></div></form>
+    {% endif %}
+    {% if rep and eff in ("ordered", "received") and req.po_number and not req.po_executed_on %}
+    <form method="post" action="/admin/requests/{{ req.id }}/po-executed" class="inline">{% include "_csrf.html" %}
+      <label>Vendor fully executed the PO on <input type="date" name="executed_on" value="{{ today }}" max="{{ today }}"></label>
+      <button class="secondary">Record</button></form>
+    {% if not proc.has_executed_file %}<p class="small warn-text">Attach the signed PO under Files (category "Executed PO").</p>{% endif %}
+    {% endif %}
+  </li>
+  {% endif %}
+
+  <li class="{{ 'done' if eff in ('ordered', 'received', 'closed') else 'todo' }}"><div class="step-head"><strong>Order placed</strong>
+    <span class="small">{% if req.ordered_at %}{{ req.ordered_at|utc }}{% if req.order_method %} · {{ req.order_method }}{% endif %}{% endif %}</span></div>
+    {% if checklist.order %}
+      <p><strong>Before this can be marked Ordered:</strong></p>
+      <ul class="checklist">{% for p in checklist.order %}<li>{{ p }}</li>{% endfor %}</ul>
+      {% if rep %}<p class="help">Amounts, payment method and flowdowns are in <a href="/admin/requests/{{ req.id }}/edit">Admin edit</a>.</p>{% endif %}
+    {% elif eff == "approved" %}
+      <p class="ok-text">Ready to order: every pre-order check is complete. When the order is placed (or the approved PO is sent), use "Move to: Ordered" in the Approvals panel above.</p>
+    {% endif %}
+    {% for a in checklist.advice %}<p class="small warn-text">{{ a }}</p>{% endfor %}
+  </li>
+</ol>
+{% if req.price_reasonableness %}<p class="small"><strong>Price reasonableness:</strong> <span class="pre">{{ req.price_reasonableness }}</span></p>{% endif %}
+</section>
+
+{% if eff in ("ordered", "received", "closed") %}
+<section class="panel" id="receiving"><h2>{{ "Services performed" if req.is_services else "Receiving" }}</h2>
+<div class="scroll"><table class="list">
+<thead><tr><th>#</th><th>Description</th><th class="num">Ordered</th><th class="num">Received</th><th>History</th></tr></thead><tbody>
+{% for li in req.lines %}
+<tr><td>{{ li.position }}</td><td>{{ li.description }}</td><td class="num">{{ li.quantity|qty }} {{ li.unit_of_measure }}</td>
+<td class="num">{{ li.received_quantity|qty }}{% if li.fully_received %} ✓{% endif %}</td>
+<td class="small">{% for r in li.receipts %}{{ r.received_on }}: {{ r.quantity|qty }} by {{ r.recorded_by.display_name }}{% if r.on_behalf_reason %} (for requestor: {{ r.on_behalf_reason }}){% endif %}{% if r.note %} – {{ r.note }}{% endif %}<br>{% endfor %}</td></tr>
+{% endfor %}</tbody></table></div>
+{% if eff in ("ordered", "received") and can_receive and (user.id == req.requestor_id or not req.is_party(user)) %}
+<form method="post" action="/requests/{{ req.id }}/receipts" class="subform">
+  {% include "_csrf.html" %}
+  <p><strong>{% if user.id == req.requestor_id %}Confirm what you received{% else %}Record receipt for the requestor{% endif %}</strong> <span class="small">— enter the quantity that arrived now (use a negative number for a return).</span></p>
+  <div class="grid3">
+  {% for li in req.lines if not li.fully_received or eff == "received" %}
+    <label>Line {{ li.position }}: {{ li.description|truncate(40) }} ({{ (li.quantity - li.received_quantity)|qty }} outstanding)
+      <input name="qty_{{ li.id }}" inputmode="decimal" placeholder="0"></label>
+  {% endfor %}
+  </div>
+  <div class="grid3">
+    <label>Received on <input type="date" name="received_on" value="{{ today }}" max="{{ today }}"></label>
+    <label>Note (damage, partial shipment, backorder…) <input name="note"></label>
+    {% if user.id != req.requestor_id %}<label>Why you are recording it for the requestor (required) <input name="on_behalf_reason"></label>{% endif %}
+  </div>
+  <button>{{ "Confirm services performed" if req.is_services else "Confirm receipt" }}</button>
+</form>
+{% endif %}
+
+</section>
+<section class="panel" id="invoices"><h2>Invoices and payment</h2>
+<table class="list"><thead><tr><th>Invoice / charge</th><th>Date</th><th class="num">Amount</th><th>Status</th><th>Paid</th><th></th></tr></thead><tbody>
+{% for i in req.invoices %}
+<tr><td>{{ i.invoice_number }}{% if i.amount < 0 %} <span class="badge">credit</span>{% endif %}{% if i.note %}<div class="small pre">{{ i.note }}</div>{% endif %}</td><td>{{ i.invoice_date }}</td><td class="num">{{ i.amount|money }}</td>
+<td><span class="badge inv-{{ i.status.value }}">{{ i.status.value }}</span></td><td class="small">{{ i.paid_on or "" }} {{ i.payment_reference }}</td>
+<td>{% if user.is_admin and not req.is_party(user) and eff != "closed" %}
+  <details class="inline-form"><summary class="link">update</summary>
+  <form method="post" action="/admin/requests/{{ req.id }}/invoices/{{ i.id }}/status">{% include "_csrf.html" %}
+    <select name="status">{% for st in invoice_statuses %}<option value="{{ st.value }}" {% if i.status == st %}selected{% endif %}>{{ st.value }}</option>{% endfor %}</select>
+    <input type="date" name="paid_on" value="{{ i.paid_on or today }}" aria-label="Paid on"><input name="reference" placeholder="Check / ACH / card ref" value="{{ i.payment_reference }}"><input name="note" placeholder="Note"><button class="secondary">Save</button></form></details>
+{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">No invoices yet.</td></tr>{% endfor %}
+</tbody>
+{% if req.invoices %}<tfoot><tr><td colspan="2" class="num">Net invoiced</td><td class="num">{{ req.invoiced_total|money }}</td><td colspan="3" class="small">final order amount {{ req.final_order_amount|money or "—" }}</td></tr></tfoot>{% endif %}
+</table>
+{% if user.is_admin and not req.is_party(user) and eff in ("ordered", "received") %}
+<form method="post" action="/admin/requests/{{ req.id }}/invoices" class="inline">{% include "_csrf.html" %}
+  <input name="invoice_number" placeholder="Invoice no. / card receipt no." required>
+  <input type="date" name="invoice_date" value="{{ today }}" required aria-label="Invoice date">
+  <input name="amount" inputmode="decimal" placeholder="Amount (negative = credit)" required>
+  <input name="note" placeholder="Note"><button class="secondary">Record invoice</button></form>
+<p class="help">Attach the invoice file under Files (category “Invoice”). Invoices that push the total more than the tolerance over the approved amount start re-approval automatically.</p>
+{% endif %}
+</section>
+
+{% if assets_needed or req.assets %}
+<section class="panel" id="assets"><h2>Asset tags</h2>
+<p class="help">{{ req.account.label if req.account }} is a tagged-property account: record a tag for each item ({{ req.assets|length }} of {{ assets_needed }} recorded).</p>
+<table class="list"><thead><tr><th>Tag</th><th>Serial</th><th>Description</th><th>Location</th><th>Gov't property</th><th>Recorded</th></tr></thead><tbody>
+{% for a in req.assets %}<tr><td>{{ a.tag_number }}</td><td>{{ a.serial_number }}</td><td>{{ a.description }}</td><td>{{ a.location }}</td><td>{{ "yes" if a.is_government_property else "no" }}</td><td class="small">{{ a.recorded_by.display_name }} · {{ a.recorded_at|utc }}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">None yet.</td></tr>{% endfor %}</tbody></table>
+{% if eff in ("ordered", "received") and (user.id == req.requestor_id or (user.is_admin and not req.is_party(user))) %}
+<form method="post" action="/requests/{{ req.id }}/assets" class="subform">{% include "_csrf.html" %}
+  <div class="grid3">
+    <label>Line <select name="line_item_id"><option value="">—</option>{% for li in req.lines %}<option value="{{ li.id }}">Line {{ li.position }}: {{ li.description|truncate(40) }}</option>{% endfor %}</select></label>
+    <label>Description (defaults to the line) <input name="description"></label>
+    <label>Location <input name="location" placeholder="Building / room"></label>
+  </div>
+  <label>Items — one per line as “tag, serial” <textarea name="items" rows="4" placeholder="ST-00412, FW13-ABC123&#10;ST-00413, FW13-ABC124"></textarea></label>
+  <label class="inline"><input type="checkbox" name="is_government_property" {% if req.cost_type.value == "direct" %}checked{% endif %}> Government property (bought for a contract)</label>
+  <button class="secondary">Record tags</button>
+</form>
+{% endif %}
+</section>
+{% endif %}
+
+<section class="panel" id="closeout"><h2>Closeout checklist</h2>
+{% if checklist.close %}
+<ul class="checklist">{% for p in checklist.close %}<li>{{ p }}</li>{% endfor %}</ul>
+{% elif eff == "closed" %}<p class="ok-text">Closed{% if req.closed_at %} {{ req.closed_at|utc }}{% endif %}.</p>
+{% else %}<p class="ok-text">Everything is in place; Procurement can close this request.</p>{% endif %}
+</section>
+{% endif %}
+{% endif %}

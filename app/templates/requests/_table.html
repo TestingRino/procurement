@@ -1,0 +1,19 @@
+<table class="list">
+<thead><tr><th>PR</th><th>Title</th><th>Requestor</th><th>Type</th><th>Charge</th><th class="num">Total</th><th>Status</th><th>Waiting on</th><th>Updated</th></tr></thead>
+<tbody>
+{% for r in rows %}
+<tr>
+  <td><a href="/requests/{{ r.id }}">{{ r.short_ref }}</a></td>
+  <td>{{ r.title }}</td>
+  <td>{{ r.requestor.display_name }}</td>
+  <td>{{ r.cost_type.value|title }}</td>
+  <td class="small">{{ r.charge_label }}</td>
+  <td class="num">{{ r.total|money }}</td>
+  <td>{% include "_status.html" %}</td>
+  <td class="small">{% for s in r.current_steps|sort(attribute="sequence") if s.state.value in ("pending", "unassigned") %}{% if loop.first %}{{ s.label }}: {{ s.assignee_label }}{% endif %}{% endfor %}</td>
+  <td class="small">{{ r.updated_at|utc }}</td>
+</tr>
+{% else %}
+<tr><td colspan="9" class="empty">Nothing here.</td></tr>
+{% endfor %}
+</tbody></table>

@@ -1,0 +1,12 @@
+<tr class="line">
+  <td><input type="hidden" name="line_id" value="{{ li.id if li and li.id else "" }}"><textarea name="line_description" rows="2" aria-required="true" aria-label="Description (required)">{{ li.description if li else "" }}</textarea></td>
+  <td><input name="line_part_number" value="{{ li.part_number if li else "" }}" aria-label="Model or part number"></td>
+  <td><input name="line_vendor" value="{{ li.vendor if li else "" }}" aria-label="Vendor"></td>
+  <td><input name="line_quantity" class="qty" inputmode="decimal" value="{{ li.quantity if li else "1" }}" aria-required="true" aria-label="Quantity (required)"></td>
+  <td><input name="line_unit_of_measure" class="uom" value="{{ li.unit_of_measure if li else "EA" }}" aria-required="true" aria-label="Unit of measure (required)" maxlength="20"></td>
+  <td><input name="line_unit_price" class="price" inputmode="decimal" value="{{ li.unit_price if li else "" }}" aria-required="true" aria-label="Unit price (required)"></td>
+  <td class="num line-total"></td>
+  <td><input name="line_url" type="url" value="{{ li.url if li else "" }}" placeholder="https://" aria-label="Link"></td>
+  <td><input name="line_notes" value="{{ li.notes if li else "" }}" aria-label="Notes"></td>
+  <td><button type="button" class="link remove-line" aria-label="Remove line">✕</button></td>
+</tr>

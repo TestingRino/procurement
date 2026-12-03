@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Vendors</h1>
+<p class="help">Vendor due diligence (procedure step 8): before ordering, the vendor must be on this list, checked in <strong>SAM.gov</strong> for exclusions within the last {{ max_age }} days, and have an active SAM registration. Run the SAM.gov <em>Entity Information</em> and <em>Exclusions</em> reports, attach both to the request, then record the registration expiration date and tick “checked in SAM today”. Size and socio-economic status come from the vendor's Size and Socio form (tick all that apply); the PR Log and small-business report use them.</p>
+<form method="get" class="filters"><input name="q" value="{{ q }}" placeholder="Search name, UEI or CAGE" aria-label="Search vendors"><button class="secondary">Search</button>{% if q %}<a href="/admin/vendors">Clear</a>{% endif %}</form>
+{% with base = "/admin/vendors" %}{% include "_pager.html" %}{% endwith %}
+<div class="scroll"><table class="list">
+<thead><tr><th>Name</th><th>UEI</th><th>CAGE</th><th>Size / socio</th><th>SAM expires</th><th>SAM checked</th><th>Excluded</th><th>Notes</th><th>Active</th><th></th></tr></thead><tbody>
+{% for v in ([none] if pager.page == 1 else []) + rows %}
+{% set fid = "f-vendor-" ~ (v.id if v else "new") %}
+<tr>
+<td><input form="{{ fid }}" name="name" value="{{ v.name if v else "" }}" placeholder="New vendor"></td>
+<td><input form="{{ fid }}" name="uei" value="{{ v.uei if v else "" }}" maxlength="12" size="13"></td>
+<td><input form="{{ fid }}" name="cage" value="{{ v.cage if v else "" }}" maxlength="5" size="6"></td>
+<td><fieldset class="size-codes"><legend class="sr-only">Size and socio-economic status</legend>{% set have = (v.business_size if v else "").split("; ") %}{% for s in sizes %}<label class="inline small"><input form="{{ fid }}" type="checkbox" name="business_size" value="{{ s.value }}" {% if s.value in have %}checked{% endif %}> {{ s.value }}</label>{% endfor %}</fieldset></td>
+<td><input form="{{ fid }}" type="date" name="sam_expires_on" value="{{ v.sam_expires_on if v and v.sam_expires_on else "" }}" aria-label="SAM registration expires">{% if v and v.sam_expires_on and v.sam_expires_on < today %} <span class="badge st-late">expired</span>{% endif %}</td>
+<td class="small">{% if v and v.sam_checked_on %}{{ v.sam_checked_on }}{% if v.sam_checked_on < stale_before %} <span class="badge st-late">stale</span>{% endif %}{% else %}never{% endif %}<br>
+  <label class="inline"><input form="{{ fid }}" type="checkbox" name="sam_checked_today"> checked in SAM today</label></td>
+<td><input form="{{ fid }}" type="checkbox" name="sam_excluded" {% if v and v.sam_excluded %}checked{% endif %} aria-label="excluded"></td>
+<td><input form="{{ fid }}" name="notes" value="{{ v.notes if v else "" }}"></td>
+<td>{% if v %}<input form="{{ fid }}" type="checkbox" name="is_active" {% if v.is_active %}checked{% endif %} aria-label="active">{% endif %}</td>
+<td><form id="{{ fid }}" method="post" action="/admin/vendors">{% include "_csrf.html" %}<input type="hidden" name="id" value="{{ v.id if v else "" }}"><button class="secondary">{{ "Save" if v else "Add" }}</button></form></td>
+</tr>
+{% endfor %}</tbody></table></div>
+{% endblock %}

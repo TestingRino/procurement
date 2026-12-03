@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>System status <span class="status {{ 's-closed' if ok else 's-rejected' }}">{{ "healthy" if ok else "needs attention" }}</span></h1>
+<p class="help">The same checks monitors use (<code>/health/deep</code> and <code>python -m app.cli health</code>). Environment: <strong>{{ env }}</strong>; email: <strong>{{ mail_backend }}</strong>.
+See <code>docs/runbooks/monitoring.md</code> for what each failure means and what to do.</p>
+<section class="panel"><h2>Checks</h2>
+<table class="list"><thead><tr><th>Check</th><th>Result</th><th>Detail</th></tr></thead><tbody>
+{% for c in checks %}<tr><td><strong>{{ c.name }}</strong></td>
+<td>{% if not c.ok %}<span class="status s-rejected">fail</span>{% elif c.warn %}<span class="status s-returned">warning</span>{% else %}<span class="status s-closed">ok</span>{% endif %}</td>
+<td>{{ c.detail }}</td></tr>{% endfor %}
+</tbody></table></section>
+<section class="panel"><h2>Requests by status</h2>
+<table class="list"><tbody>{% for st, n in counts|dictsort %}<tr><td>{{ st.value if st.value is defined else st }}</td><td class="num">{{ n }}</td></tr>{% else %}<tr><td class="empty">No requests yet.</td></tr>{% endfor %}</tbody></table></section>
+<section class="panel"><h2>Approvals that have been escalated</h2>
+{% if escalated %}<ul>{% for s in escalated %}<li><a href="/requests/{{ s.request.id }}#approvals">{{ s.request.ref }}</a> – {{ s.label }}: {{ s.assignee_label }}</li>{% endfor %}</ul>
+{% else %}<p class="empty">None: nothing is stuck past the escalation limit.</p>{% endif %}</section>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Submit {{ req.ref }}{% endblock %}
+{% block content %}
+<h1>Submit for approval: {{ req.title }}</h1>
+<p class="help">{{ req.ref }} · {{ req.cost_type.value|title }} · {{ req.total|money }}. The approval steps come from Procurement's routing rules for this kind of request. Where a step can be done by anyone in a group, choose who you are sending it to.</p>
+{% if problems %}
+<div class="flash error"><strong>This can't be submitted yet:</strong><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+<p><a class="button secondary" href="/requests/{{ req.id }}/edit">Back to the request</a></p>
+{% else %}
+<form method="post" action="/requests/{{ req.id }}/submit" class="request-form">
+  {% include "_csrf.html" %}
+  <p class="req-key"><span class="req" aria-hidden="true">*</span> Required.</p>
+  <section class="panel"><h2>Approvers</h2>
+  <ol class="approver-list">
+  {% for i, (s, opts) in preview %}
+    <li class="{{ 'review' if s.is_review }}">
+      <div><strong>{% if s.is_review %}Review: {% endif %}{{ s.label }}</strong></div>
+      {% if opts|length > 1 %}
+        <label>Send to <select name="step_{{ i }}" aria-required="true"><option value="">— choose a person in {{ s.group.name }} —</option>
+          {% for u in opts %}<option value="{{ u.id }}">{{ u.display_name }}</option>{% endfor %}</select></label>
+      {% elif opts|length == 1 %}
+        <div>{{ opts[0].display_name }} <span class="small">(the only person in {{ s.group.name }} who can approve this)</span></div>
+      {% elif s.state.value == "skipped" %}
+        <div class="small">{{ s.comment }}</div>
+      {% elif s.state.value == "unassigned" %}
+        <div class="small warn-text">{{ s.comment }} Procurement will be notified to assign someone.</div>
+      {% else %}
+        <div>{{ s.assignee_label }} <span class="small">(set by the project / routing)</span></div>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ol>
+  </section>
+  <div class="actions">
+    <a class="button secondary" href="/requests/{{ req.id }}">Not yet</a>
+    <button name="action" value="submit">Submit for approval</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

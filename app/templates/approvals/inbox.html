@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Waiting on my approval</h1>
+<table class="list"><thead><tr><th>PR</th><th>Title</th><th>Requestor</th><th>Charge</th><th class="num">Total</th><th>You approve as</th><th>Submitted</th></tr></thead><tbody>
+{% for r, s in pending %}
+<tr><td><a href="/requests/{{ r.id }}">{{ r.short_ref }}</a></td><td>{{ r.title }}</td><td>{{ r.requestor.display_name }}</td><td class="small">{{ r.charge_label }}</td><td class="num">{{ r.total|money }}</td><td>{{ s.label }}</td><td class="small">{{ r.submitted_at|utc }}</td></tr>
+{% else %}<tr><td colspan="7" class="empty">Nothing is waiting on you.</td></tr>{% endfor %}
+</tbody></table>
+<h2>My recent decisions</h2>
+<table class="list"><thead><tr><th>PR</th><th>Title</th><th>Step</th><th>Decision</th><th>When</th></tr></thead><tbody>
+{% for s in decided %}
+<tr><td><a href="/requests/{{ s.request.id }}">{{ s.request.short_ref }}</a></td><td>{{ s.request.title }}</td><td>{{ s.label }}</td><td>{{ s.state.value }}</td><td class="small">{{ s.decided_at|utc }}</td></tr>
+{% else %}<tr><td colspan="5" class="empty">None yet.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

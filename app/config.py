@@ -1,0 +1,142 @@
+"""Runtime settings, read from environment variables (prefix PT_).
+
+Secrets (session key, OIDC client secret, database password, SMTP password) are never
+committed. On the server they come from an env file readable only by the service account,
+or from files mounted by the container runtime. See docs/runbooks/deploy-onprem.md.
+"""
+
+from __future__ import annotations
+
+import logging
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+log = logging.getLogger("procurement.config")
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="PT_", env_file=None, extra="ignore")
+
+    # staging = a public test deployment (smoke-landing on Cloud Run): never the dev login, but it
+    # may start before every secret exists. See _guards below and docker/entrypoint.sh.
+    env: Literal["development", "test", "staging", "production"] = "development"
+    database_url: str = "sqlite:///./procurement-dev.db"
+    session_secret: str = Field(default="", repr=False)
+    session_max_age_seconds: int = 8 * 60 * 60
+    base_url: str = "http://localhost:8000"
+
+    # Authentication. "oidc" = Microsoft Entra ID (GCC High authority by default).
+    # "dev" = a pick-your-user login page for local development; refused in staging/production.
+    # Unset: "oidc" in staging/production, "dev" otherwise (so images need no auth setting).
+    auth_mode: Literal["oidc", "dev"] | None = None
+    oidc_authority: str = ""  # e.g. https://login.microsoftonline.us/<tenant-id>/v2.0
+    oidc_client_id: str = ""
+    oidc_client_secret: str = Field(default="", repr=False)
+    # Local email + password accounts, for testing (development/staging only; refused in
+    # production). Can be on together with Entra sign-in. The first admin comes from
+    # PT_LOCAL_ADMIN_EMAIL + the secret PT_LOCAL_ADMIN_PASSWORD at container start.
+    local_auth: bool = False
+    local_admin_email: str = ""
+    local_admin_name: str = "Staging Admin"
+    local_admin_password: str = Field(default="", repr=False)
+    login_max_failures: int = 5
+    login_lockout_minutes: int = 15
+    # Entra app-role values that map to admin roles in this app.
+    role_procurement_admin: str = "Procurement.Admin"
+    role_finance_admin: str = "Finance.Admin"
+
+    # Uploaded artifacts (quotes, invoices, screenshots).
+    upload_dir: Path = Path("./uploads")
+    upload_max_bytes: int = 25 * 1024 * 1024
+    upload_allowed_extensions: str = (
+        ".pdf,.png,.jpg,.jpeg,.gif,.webp,.docx,.xlsx,.xls,.doc,.csv,.txt,.msg,.eml,.zip"
+    )
+
+    # Email notifications (queued in the outbox table, sent by `python -m app.cli send-mail`).
+    mail_backend: Literal["smtp", "log"] = "log"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_starttls: bool = True
+    smtp_username: str = ""
+    smtp_password: str = Field(default="", repr=False)
+    mail_from: str = "procurement-tracker@localhost"
+
+    # Logging: "json" = one JSON object per line (easiest for a SIEM). See app/observability.py.
+    log_format: Literal["text", "json"] = "text"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    # Deep health check (/health/deep, Admin > Status, `cli health`).
+    health_mail_max_age_minutes: int = 15  # queued email older than this = the mail sender is stuck
+    health_min_free_mb: int = 500  # upload volume
+    health_min_free_pct: int = 5
+
+    @property
+    def allowed_extensions(self) -> set[str]:
+        return {e.strip().lower() for e in self.upload_allowed_extensions.split(",") if e.strip()}
+
+    @property
+    def oidc_configured(self) -> bool:
+        return bool(self.oidc_authority and self.oidc_client_id and self.oidc_client_secret)
+
+    @property
+    def local_admin_bootstrap(self) -> bool:
+        return bool(self.local_auth and self.local_admin_email and self.local_admin_password)
+
+    @property
+    def secure_cookies(self) -> bool:
+        """HTTPS-only cookies and HSTS. Staging and production are always served over HTTPS
+        (Cloud Run and nginx terminate TLS), even before PT_BASE_URL is known."""
+        return self.base_url.startswith("https://") or self.env in ("staging", "production")
+
+    @model_validator(mode="after")
+    def _guards(self) -> Settings:
+        if self.auth_mode is None:
+            self.auth_mode = "oidc" if self.env in ("staging", "production") else "dev"
+        # Fail loudly at startup rather than run insecurely.
+        if self.env == "staging":
+            problems = []
+            if self.auth_mode != "oidc":
+                problems.append("PT_AUTH_MODE must be 'oidc' in staging (dev login is unauthenticated)")
+            if len(self.session_secret) < 32:
+                problems.append("PT_SESSION_SECRET must be at least 32 characters (the container entrypoint "
+                                "generates one when it is unset)")
+            if problems:
+                raise ValueError("Refusing to start: " + "; ".join(problems))
+            if not self.oidc_configured and not self.local_auth:
+                log.warning("No sign-in method is configured: set PT_LOCAL_AUTH=true (with PT_LOCAL_ADMIN_EMAIL and "
+                            "PT_LOCAL_ADMIN_PASSWORD) and/or the Entra settings (PT_OIDC_AUTHORITY, PT_OIDC_CLIENT_ID, "
+                            "PT_OIDC_CLIENT_SECRET). The app runs, but nobody can sign in.")
+            elif not self.oidc_configured:
+                log.info("Entra sign-in is not configured; local accounts only.")
+            if not self.base_url.startswith("https://"):
+                log.warning("PT_BASE_URL is not set to this deployment's https:// URL; sign-in redirects and "
+                            "links in emails will be wrong until it is.")
+        if self.env == "production":
+            problems = []
+            if self.auth_mode != "oidc":
+                problems.append("PT_AUTH_MODE must be 'oidc' in production (dev login is unauthenticated)")
+            if self.local_auth:
+                problems.append("PT_LOCAL_AUTH is for testing; production signs in with Entra ID only")
+            if len(self.session_secret) < 32:
+                problems.append("PT_SESSION_SECRET must be at least 32 characters")
+            if not self.base_url.startswith("https://"):
+                problems.append("PT_BASE_URL must be https:// in production")
+            if self.database_url.startswith("sqlite"):
+                problems.append("PT_DATABASE_URL must point at PostgreSQL in production")
+            if not (self.oidc_authority and self.oidc_client_id and self.oidc_client_secret):
+                problems.append("PT_OIDC_AUTHORITY, PT_OIDC_CLIENT_ID and PT_OIDC_CLIENT_SECRET are required")
+            if problems:
+                raise ValueError("Refusing to start: " + "; ".join(problems))
+        if not self.session_secret:
+            # Development/test only: a fixed, obviously-insecure key.
+            self.session_secret = "dev-only-insecure-session-secret-change-me!!"  # noqa: S105
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

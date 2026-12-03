@@ -1,0 +1,22 @@
+# Keep the build context (and so the image) free of history, secrets, local data and test code.
+.git
+.github
+.env
+.env*
+**/.env*
+.venv
+**/__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+node_modules
+tests
+*.db
+*.sqlite*
+uploads
+deploy/.env
+deploy/secrets
+deploy/tls
+docs
+*.md
+!README.md

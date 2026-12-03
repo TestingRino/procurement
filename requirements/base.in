@@ -1,0 +1,15 @@
+# Runtime dependencies. Compile to base.txt (with hashes) — see docs/TOOLING.md.
+fastapi
+uvicorn
+jinja2
+sqlalchemy
+alembic
+psycopg[binary]
+python-multipart
+itsdangerous
+authlib
+httpx
+pydantic-settings
+openpyxl
+# Safe XML parsing for uploaded Excel files (openpyxl uses it automatically when installed).
+defusedxml

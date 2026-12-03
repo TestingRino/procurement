@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}{{ req.ref }} – {{ req.title }}{% endblock %}
+{% block content %}
+<div class="row-between">
+  <h1>{{ req.ref }} – {{ req.title }}</h1>
+  {% with r = req %}{% include "_status.html" %}{% endwith %}
+</div>
+
+{% if req.imported_from and req.approval_round == 0 %}<div class="flash info">Imported from {{ req.imported_from }}{% if req.status.value != "draft" %}: approvals for this PR were recorded outside the tracker; the original row is in the history{% endif %}.</div>{% endif %}
+<div class="actions">
+  {% if can_edit %}
+    <a class="button secondary" href="/requests/{{ req.id }}/edit">Edit</a>
+    <a class="button" href="/requests/{{ req.id }}/submit">Choose approvers and submit</a>
+  {% endif %}
+  {% if req.is_party(user) and (req.status.value in ("draft", "returned") or (req.status.value == "in_approval" and not req.resume_status)) %}
+    <details class="inline-form"><summary class="button secondary">Withdraw</summary>
+      <form method="post" action="/requests/{{ req.id }}/withdraw">{% include "_csrf.html" %}
+        <input name="reason" placeholder="Why (optional)"><button class="danger">Withdraw request</button></form>
+    </details>
+  {% endif %}
+  {% if user.is_admin and not req.is_party(user) %}<a class="button secondary" href="/admin/requests/{{ req.id }}/edit">Admin edit (any field)</a>{% endif %}
+  {% if user.is_admin and req.submitted_at %}<a class="button secondary" href="/admin/requests/{{ req.id }}/audit.zip">Download audit file (ZIP)</a>{% endif %}
+</div>
+
+<section class="cards">
+  <dl>
+    <dt>Requestor</dt><dd>{{ req.requestor.display_name }}{% if req.submitted_by %} <span class="small">(entered by {{ req.submitted_by.display_name }})</span>{% endif %}</dd>
+    <dt>Need by</dt><dd>{{ req.need_by_date or "—" }}{% if req.need_by_date and req.need_by_date < today and req.status.value in ("in_approval", "approved", "ordered") %} <span class="badge st-late">late</span>{% endif %}</dd>
+    <dt>Category</dt><dd>{{ req.category.name if req.category else "—" }}</dd>
+    <dt>Cost type</dt><dd>{{ req.cost_type.value|title }}</dd>
+    {% if req.project %}<dt>Project</dt><dd>{{ req.project.label }}{% if req.project.program_name %} ({{ req.project.program_name }}){% endif %}</dd>{% endif %}
+    <dt>Account</dt><dd>{{ req.account.label if req.account else "—" }}</dd>
+    <dt>Submitted</dt><dd>{{ req.submitted_at|utc or "not yet" }}</dd>
+  </dl>
+  <dl>
+    <dt>Deliver to</dt><dd>{{ "Services – no delivery" if req.is_services else (req.location.name if req.location else "—") }}</dd>
+    <dt>Deliver-to POC</dt><dd>{{ req.deliver_to_poc or "—" }}</dd>
+    <dt>Technical POC</dt><dd>{{ req.technical_poc or "—" }}</dd>
+    {% if req.is_services %}<dt>Period of performance</dt><dd>{{ req.pop_start or "?" }} to {{ req.pop_end or "?" }}</dd>{% endif %}
+    <dt>Competition</dt><dd>{{ COMPETITION_LABELS[req.competition_type] if req.competition_type else "—" }}{% if req.quotes_received is not none and req.competition_type and req.competition_type.value == "competed" %}, {{ req.quotes_received }} quotes{% endif %}</dd>
+    {% if req.sole_source_justification %}<dt>Justification</dt><dd class="pre">{{ req.sole_source_justification }}</dd>{% endif %}
+  </dl>
+  {% if req.prime_contract or req.dpas_rating or req.flowdown_clauses %}
+  <dl>
+    <dt>Prime contract</dt><dd>{{ req.prime_contract or "—" }}</dd>
+    <dt>DPAS rating</dt><dd>{{ req.dpas_rating or "unrated" }}</dd>
+    <dt>Flowdowns</dt><dd class="pre small">{{ req.flowdown_clauses or "—" }}</dd>
+    <dt>On the PO?</dt><dd>{{ "confirmed by buyer" if req.flowdowns_confirmed else "not yet confirmed" }}</dd>
+  </dl>
+  {% endif %}
+  {% if req.status.value in ("approved", "ordered", "received", "closed") or req.po_number %}
+  <dl>
+    <dt>PO no.</dt><dd>{{ req.po_number or "—" }}</dd>
+    <dt>Vendor</dt><dd>{{ req.vendor_record.name if req.vendor_record else (req.vendor or "—") }}{% if req.business_size %} ({{ req.business_size }}){% endif %}{% if req.vendor_record and req.vendor_record.uei %} <span class="small">UEI {{ req.vendor_record.uei }}</span>{% endif %}</dd>
+    <dt>Payment</dt><dd>{{ {"invoice": "Invoice / AP", "pcard": "Purchase card"}[req.payment_method.value] if req.payment_method else "—" }}</dd>
+    <dt>Final order amount</dt><dd>{{ req.final_order_amount|money or "—" }}{% if req.order_difference %} (difference {{ req.order_difference|money }}){% endif %}</dd>
+    {% if tolerance %}<dt>Approved up to</dt><dd>{{ req.approved_basis_total|money }} <span class="small">(re-approval above {{ tolerance|money }})</span></dd>{% endif %}
+    <dt>Buyer</dt><dd>{{ req.buyer.display_name if req.buyer else "—" }}</dd>
+  </dl>
+  {% endif %}
+</section>
+
+<section class="panel" id="lines"><h2>Line items</h2>
+<div class="scroll"><table class="list">
+<thead><tr><th>#</th><th>Description</th><th>Model / part</th><th>Vendor</th><th class="num">Qty</th><th>Unit</th><th class="num">Unit price</th><th class="num">Total</th><th>Link / notes</th></tr></thead>
+<tbody>
+{% for li in req.lines %}
+<tr><td>{{ li.position }}</td><td>{{ li.description }}</td><td>{{ li.part_number }}</td><td>{{ li.vendor }}</td>
+<td class="num">{{ li.quantity|qty }}</td><td>{{ li.unit_of_measure }}</td><td class="num">{{ li.unit_price|money }}</td><td class="num">{{ li.line_total|money }}</td>
+<td class="small">{% if li.url %}<a href="{{ li.url }}" rel="noopener noreferrer nofollow" target="_blank">link</a> {% endif %}{{ li.notes }}</td></tr>
+{% set photos = files|selectattr("line_item_id", "equalto", li.id)|selectattr("category", "equalto", photo_category)|list %}
+<tr class="photo-row" id="line-{{ li.id }}"><td></td><td colspan="8">
+  <div class="photos">
+    {% for a in photos %}
+    <a class="thumb" href="/requests/{{ req.id }}/files/{{ a.id }}/image" target="_blank" rel="noopener" title="{{ a.filename }}"><img src="/requests/{{ req.id }}/files/{{ a.id }}/image" alt="Photo of line {{ li.position }}: {{ a.filename }}" loading="lazy"></a>
+    {% else %}<span class="small">No photos for line {{ li.position }}.</span>{% endfor %}
+    <form method="post" action="/requests/{{ req.id }}/files" enctype="multipart/form-data" class="photo-upload">
+      {% include "_csrf.html" %}
+      <input type="hidden" name="category" value="{{ photo_category }}"><input type="hidden" name="line_item_id" value="{{ li.id }}">
+      <label class="small">Add photo <input type="file" name="file" accept="image/png,image/jpeg,image/gif,image/webp" required></label>
+      <button class="secondary small-btn">Upload</button>
+    </form>
+  </div>
+</td></tr>
+{% endfor %}
+</tbody>
+<tfoot>
+<tr><td colspan="7" class="num">Subtotal</td><td class="num">{{ req.subtotal|money }}</td><td></td></tr>
+<tr><td colspan="7" class="num">Shipping</td><td class="num">{{ req.shipping|money }}</td><td></td></tr>
+<tr><td colspan="7" class="num">Sales tax</td><td class="num">{{ req.sales_tax|money }}</td><td></td></tr>
+<tr class="grand"><td colspan="7" class="num">PR total</td><td class="num">{{ req.total|money }}</td><td></td></tr>
+</tfoot></table></div>
+{% if req.special_instructions %}<h3>Special instructions</h3><p class="pre">{{ req.special_instructions }}</p>{% endif %}
+
+</section>
+
+<section class="panel" id="approvals"><h2>Approvals{% if req.approval_round > 1 %} <span class="small">(round {{ req.approval_round }})</span>{% endif %}</h2>
+{% if req.resume_status %}<div class="flash info">Re-approval: the cost rose to {{ req.approval_amount|money }} after approval. When approved, the request goes back to “{{ STATUS_LABELS[req.resume_status] }}”.</div>{% endif %}
+{% if not req.current_steps %}<p class="help">When you submit, you'll see the approval steps and choose the person for each group step.</p>{% endif %}
+<ol class="chain">
+{% for s in req.current_steps %}
+  <li class="step st-{{ s.state.value }}">
+    <div class="step-head"><strong>{% if s.is_review %}Review{% else %}{{ s.sequence }}{% endif %}. {{ s.label }}</strong> — {{ s.assignee_label }} <span class="badge">{{ s.state.value }}</span></div>
+    {% if s.decided_by %}<div class="small">{{ s.decided_by.display_name }} · {{ s.decided_at|utc }}</div>{% endif %}
+    {% if s.comment %}<div class="small pre">{{ s.comment }}</div>{% endif %}
+    {% if decidable.get(s.id) %}
+      <form method="post" action="/requests/{{ req.id }}/steps/{{ s.id }}/decide" class="decide">
+        {% include "_csrf.html" %}
+        <textarea name="comment" rows="2" placeholder="Comment (required to reject or return)"></textarea>
+        <button name="decision" value="approve">Approve</button>
+        <button name="decision" value="return" class="secondary">Return for changes</button>
+        <button name="decision" value="reject" class="danger">Reject</button>
+      </form>
+    {% endif %}
+    {% if user.is_admin and not req.is_party(user) and s.state in open_states and req.status.value == "in_approval" %}
+      <details class="admin-tools"><summary>Re-route this step</summary>
+        <form method="post" action="/admin/requests/{{ req.id }}/steps/{{ s.id }}/reassign">{% include "_csrf.html" %}
+          {% include "admin/_assignee_select.html" %}
+          <input name="reason" placeholder="Reason" required><button class="secondary">Reassign</button></form>
+        <form method="post" action="/admin/requests/{{ req.id }}/steps/{{ s.id }}/skip">{% include "_csrf.html" %}
+          <input name="reason" placeholder="Reason (required)" required><button class="secondary">Skip step</button></form>
+        <form method="post" action="/admin/requests/{{ req.id }}/steps/{{ s.id }}/remove">{% include "_csrf.html" %}
+          <input name="reason" placeholder="Reason (required)" required><button class="danger">Remove step</button></form>
+      </details>
+    {% endif %}
+  </li>
+{% endfor %}
+</ol>
+{% if user.is_admin and not req.is_party(user) %}
+<div class="admin-box">
+  {% if req.status.value == "in_approval" and req.approver_steps|length < max_approvers and not req.is_party(user) %}
+  <details><summary>Add an approver ({{ req.approver_steps|length }} of {{ max_approvers }} used)</summary>
+    <form method="post" action="/admin/requests/{{ req.id }}/steps/add">{% include "_csrf.html" %}
+      <input name="label" placeholder="Role label, e.g. Contracts" required>
+      {% include "admin/_assignee_select.html" %}
+      <input name="reason" placeholder="Reason" required><button class="secondary">Add step</button></form>
+  </details>
+  {% endif %}
+  {% if req.status.value in ("in_approval", "approved") %}
+  <details><summary>Restart approvals from the routing rules</summary>
+    <form method="post" action="/admin/requests/{{ req.id }}/restart">{% include "_csrf.html" %}
+      <input name="reason" placeholder="Reason (required)" required><button class="danger">Restart approvals</button></form>
+  </details>
+  {% endif %}
+  {% if status_moves[req.status] %}
+  <form method="post" action="/admin/requests/{{ req.id }}/status" class="inline">{% include "_csrf.html" %}
+    <label>Move to <select name="new_status">{% for st in status_moves[req.status] %}<option value="{{ st.value }}">{{ STATUS_LABELS[st] }}</option>{% endfor %}</select></label>
+    <input name="reason" placeholder="Note / reason (required to cancel)">
+    {% if req.status.value == "received" %}<label class="inline"><input type="checkbox" name="override"> close with exceptions (reason required)</label>{% endif %}
+    <button class="secondary">Update status</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+</section>
+
+{% include "requests/_purchasing.html" %}
+
+<section class="panel" id="files"><h2>Files and evidence</h2>
+<div class="scroll"><table class="list"><thead><tr><th>File</th><th>Category</th><th>Line</th><th>Uploaded</th><th>SHA-256</th><th></th></tr></thead><tbody>
+{% for a in files %}
+<tr><td><a href="/requests/{{ req.id }}/files/{{ a.id }}">{{ a.filename }}</a> <span class="small">({{ (a.size_bytes / 1024)|round(1) }} KB)</span></td>
+<td>{{ a.category }}</td><td>{{ a.line_item_id and (req.lines|selectattr("id", "equalto", a.line_item_id)|map(attribute="position")|first) or "" }}</td>
+<td class="small">{{ a.uploaded_by.display_name }} · {{ a.uploaded_at|utc }}</td><td class="small mono" title="{{ a.sha256 }}">{{ a.sha256[:12] }}…</td>
+<td>{% if user.is_admin or (a.uploaded_by_id == user.id and can_edit) %}
+  <details class="inline-form"><summary class="link">remove</summary><form method="post" action="/requests/{{ req.id }}/files/{{ a.id }}/remove">{% include "_csrf.html" %}<input name="reason" placeholder="Reason"><button class="danger">Remove</button></form></details>
+{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">No files yet. Attach quotes, screenshots, specs, COR approvals or invoices.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if removed_files and user.is_admin %}<p class="small">Removed (admins can still download): {% for a in removed_files %}<a href="/requests/{{ req.id }}/files/{{ a.id }}">{{ a.filename }}</a> ({{ a.removed_reason }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+<form method="post" action="/requests/{{ req.id }}/files" enctype="multipart/form-data" class="upload">
+  {% include "_csrf.html" %}
+  <input type="file" name="file" required>
+  <select name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select>
+  <select name="line_item_id"><option value="">Whole request</option>{% for li in req.lines %}<option value="{{ li.id }}">Line {{ li.position }}</option>{% endfor %}</select>
+  <button class="secondary">Upload</button>
+</form>
+
+</section>
+
+<section class="panel" id="notes"><h2>Notes</h2>
+<ul class="notes">{% for n in req.notes %}<li><span class="small">{{ n.created_at|utc }} · {{ n.author.display_name }}</span><div class="pre">{{ n.body }}</div></li>{% else %}<li class="empty">No notes.</li>{% endfor %}</ul>
+<form method="post" action="/requests/{{ req.id }}/notes" class="note-form">{% include "_csrf.html" %}
+  <textarea name="body" rows="2" placeholder="Add a status note (e.g. vendor credit limit issue being resolved)" required></textarea><button class="secondary">Add note</button></form>
+
+</section>
+
+<section class="panel" id="history"><h2>History</h2>
+<details><summary>Show full audit history ({{ req.events|length }} events)</summary>
+<table class="list small"><thead><tr><th>When (UTC)</th><th>Who</th><th>What</th><th>Details</th></tr></thead><tbody>
+{% for e in req.events|reverse %}<tr><td>{{ e.at|utc }}</td><td>{{ e.actor.display_name if e.actor else "system" }}</td><td>{{ e.summary }}</td><td class="mono">{% for k, v in e.details.items() %}{{ k }}: {{ v }}<br>{% endfor %}</td></tr>{% endfor %}
+</tbody></table></details>
+</section>
+{% endblock %}

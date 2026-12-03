@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row-between"><h1>Reference data</h1><a class="button secondary" href="/admin/import">Import from Deltek (CSV / Excel)</a></div>
+<p class="help">Deactivate instead of deleting: old requests keep pointing at the row, but it stops appearing in drop-downs.</p>
+
+<section class="card" id="projects"><h2>Projects (Direct)</h2>
+<p class="help">Project Lead and Program Lead are the first two approvers for Direct requests. If a person hasn't signed in yet, add them on the Users page first.</p>
+<table class="list"><thead><tr><th>Name</th><th>Program</th><th>Number</th><th>Project lead</th><th>Program lead</th><th>Prime contract / DPAS / flowdowns</th><th>Active</th><th></th></tr></thead><tbody>
+{% for p in projects + [none] %}
+<tr>
+<td><input form="f-projects-{{ p.id if p else "new" }}" name="name" value="{{ p.name if p else "" }}" placeholder="New project"></td>
+<td><input form="f-projects-{{ p.id if p else "new" }}" name="program_name" value="{{ p.program_name if p else "" }}"></td>
+<td><input form="f-projects-{{ p.id if p else "new" }}" name="number" value="{{ p.number if p else "" }}"></td>
+<td><select form="f-projects-{{ p.id if p else "new" }}" name="project_lead_id"><option value="">— none —</option>{% for u in all_users %}<option value="{{ u.id }}" {% if p and p.project_lead_id == u.id %}selected{% endif %}>{{ u.display_name }}</option>{% endfor %}</select></td>
+<td><select form="f-projects-{{ p.id if p else "new" }}" name="program_lead_id"><option value="">— none —</option>{% for u in all_users %}<option value="{{ u.id }}" {% if p and p.program_lead_id == u.id %}selected{% endif %}>{{ u.display_name }}</option>{% endfor %}</select></td>
+<td><input form="f-projects-{{ p.id if p else "new" }}" name="prime_contract" value="{{ p.prime_contract if p else "" }}" placeholder="Prime contract no.">
+<input form="f-projects-{{ p.id if p else "new" }}" name="dpas_rating" value="{{ p.dpas_rating if p else "" }}" placeholder="DPAS (e.g. DO-A7)" size="10">
+<textarea form="f-projects-{{ p.id if p else "new" }}" name="flowdown_clauses" rows="2" placeholder="Flowdown clauses for POs">{{ p.flowdown_clauses if p else "" }}</textarea></td>
+<td>{% if p %}<input form="f-projects-{{ p.id if p else "new" }}" type="checkbox" name="is_active" {% if p.is_active %}checked{% endif %} aria-label="active">{% endif %}</td>
+<td><form id="f-projects-{{ p.id if p else "new" }}" method="post" action="/admin/projects">{% include "_csrf.html" %}<input type="hidden" name="id" value="{{ p.id if p else "" }}"><button class="secondary">{{ "Save" if p else "Add" }}</button></form></td></tr>
+{% endfor %}</tbody></table></section>
+
+<section class="card" id="accounts"><h2>Accounts</h2>
+<table class="list"><thead><tr><th>Type</th><th>Name</th><th>Number</th><th>Asset-tagged</th><th>Active</th><th></th></tr></thead><tbody>
+{% for a in accounts + [none] %}
+<tr>
+<td><select form="f-accounts-{{ a.id if a else "new" }}" name="cost_type"><option value="indirect" {% if a and a.cost_type.value == "indirect" %}selected{% endif %}>Indirect</option><option value="direct" {% if a and a.cost_type.value == "direct" %}selected{% endif %}>Direct</option></select></td>
+<td><input form="f-accounts-{{ a.id if a else "new" }}" name="name" value="{{ a.name if a else "" }}" placeholder="New account"></td>
+<td><input form="f-accounts-{{ a.id if a else "new" }}" name="number" value="{{ a.number if a else "" }}"></td>
+<td><input form="f-accounts-{{ a.id if a else "new" }}" type="checkbox" name="requires_asset_tag" {% if a and a.requires_asset_tag %}checked{% endif %} aria-label="asset-tagged"></td>
+<td>{% if a %}<input form="f-accounts-{{ a.id if a else "new" }}" type="checkbox" name="is_active" {% if a.is_active %}checked{% endif %} aria-label="active">{% endif %}</td>
+<td><form id="f-accounts-{{ a.id if a else "new" }}" method="post" action="/admin/accounts">{% include "_csrf.html" %}<input type="hidden" name="id" value="{{ a.id if a else "" }}"><button class="secondary">{{ "Save" if a else "Add" }}</button></form></td></tr>
+{% endfor %}</tbody></table></section>
+
+<section class="card" id="locations"><h2>Deliver-to locations</h2>
+<table class="list"><thead><tr><th>Name</th><th>Address</th><th>Remote (needs address in instructions)</th><th>Active</th><th></th></tr></thead><tbody>
+{% for l in locations + [none] %}
+<tr>
+<td><input form="f-locations-{{ l.id if l else "new" }}" name="name" value="{{ l.name if l else "" }}" placeholder="New location"></td>
+<td><input form="f-locations-{{ l.id if l else "new" }}" name="address" value="{{ l.address if l else "" }}"></td>
+<td><input form="f-locations-{{ l.id if l else "new" }}" type="checkbox" name="is_remote" {% if l and l.is_remote %}checked{% endif %} aria-label="remote"></td>
+<td>{% if l %}<input form="f-locations-{{ l.id if l else "new" }}" type="checkbox" name="is_active" {% if l.is_active %}checked{% endif %} aria-label="active">{% endif %}</td>
+<td><form id="f-locations-{{ l.id if l else "new" }}" method="post" action="/admin/locations">{% include "_csrf.html" %}<input type="hidden" name="id" value="{{ l.id if l else "" }}"><button class="secondary">{{ "Save" if l else "Add" }}</button></form></td></tr>
+{% endfor %}</tbody></table></section>
+{% endblock %}

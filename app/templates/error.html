@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ status }}</h1>
+<p>{{ detail }}</p>
+<p><a href="/">Back to my requests</a></p>
+{% if request_id %}<p class="small">If you report this problem, give Procurement this reference: <code>{{ request_id }}</code></p>{% endif %}
+{% endblock %}

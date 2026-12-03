@@ -1,0 +1,82 @@
+{# Shared request fields for the requestor form and the admin edit form. #}
+{% if errors %}<div class="flash error"><strong>Please fix:</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<p class="req-key"><span class="req" aria-hidden="true">*</span> Required to submit for approval. A draft can be saved with just a title and cost type.</p>
+<fieldset>
+  <legend>Request</legend>
+  <label>Short title <input name="title" value="{{ req.title }}" required maxlength="200" placeholder="e.g. 16 laptops for SDA lab"></label>
+  <div class="grid3">
+    {% if show_requested_for %}
+    <label>Requesting for (leave as yourself unless entering for someone else)
+      <select name="requested_for_id">{% for u in people %}<option value="{{ u.id }}" {% if req.requestor_id == u.id or (not req.requestor_id and u.id == user.id) %}selected{% endif %}>{{ u.display_name }}{% if u.id == user.id %} (me){% endif %}</option>{% endfor %}</select></label>
+    {% endif %}
+    <label>Need by <input type="date" name="need_by_date" value="{{ req.need_by_date or "" }}" aria-required="true"></label>
+    <label>What kind of purchase?
+      <select name="category_id" aria-required="true"><option value="">— choose —</option>{% for c in categories %}<option value="{{ c.id }}" {% if req.category_id == c.id %}selected{% endif %}>{{ c.name }}{% if c.review_group_id %} (needs {{ c.review_label or "review" }}){% endif %}</option>{% endfor %}</select></label>
+  </div>
+  <div class="radio-row" id="cost-type" role="radiogroup" aria-labelledby="cost-type-label" aria-required="true">
+    <span id="cost-type-label">Cost type<span class="req" aria-hidden="true">*</span></span>
+    <label><input type="radio" name="cost_type" value="indirect" required {% if req.cost_type.value == "indirect" %}checked{% endif %}> Indirect (overhead / G&amp;A)</label>
+    <label><input type="radio" name="cost_type" value="direct" {% if req.cost_type.value == "direct" %}checked{% endif %}> Direct (charged to a project)</label>
+  </div>
+  <p class="help">Direct = identified with one contract (material, equipment, ODC, subcontract). Indirect = overhead or G&amp;A that supports the company as a whole.</p>
+  <div class="grid2">
+    <label class="only-indirect">Indirect account
+      <select name="indirect_account_id" aria-required="true"><option value="">— choose —</option>
+      {% for a in indirect_accounts %}<option value="{{ a.id }}" {% if req.account_id == a.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></label>
+    <label class="only-direct">Project
+      <select name="project_id" aria-required="true"><option value="">— choose —</option>
+      {% for p in projects %}<option value="{{ p.id }}" {% if req.project_id == p.id %}selected{% endif %}>{{ p.label }}</option>{% endfor %}</select></label>
+    <label class="only-direct">Direct account
+      <select name="direct_account_id" aria-required="true"><option value="">— choose —</option>
+      {% for a in direct_accounts %}<option value="{{ a.id }}" {% if req.account_id == a.id %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></label>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Delivery</legend>
+  <label class="inline"><input type="checkbox" name="is_services" {% if req.is_services %}checked{% endif %}> This is for services (nothing to deliver)</label>
+  <div class="grid3 only-services">
+    <label>Period of performance – start <input type="date" name="pop_start" value="{{ req.pop_start or "" }}" aria-required="true"></label>
+    <label>Period of performance – end <input type="date" name="pop_end" value="{{ req.pop_end or "" }}" aria-required="true"></label>
+  </div>
+  <div class="grid3">
+    <label>Deliver to
+      <select name="location_id" data-required-unless-services><option value="">— choose —</option>
+      {% for l in locations %}<option value="{{ l.id }}" {% if l.is_remote %}data-remote{% endif %} {% if req.location_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></label>
+    <label>Deliver-to POC <input name="deliver_to_poc" value="{{ req.deliver_to_poc }}"></label>
+    <label>Technical POC for vendor questions <input name="technical_poc" value="{{ req.technical_poc }}"></label>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Line items</legend>
+  <div class="scroll">
+  <table class="lines" id="lines">
+    <thead><tr><th>Description<span class="req" aria-hidden="true">*</span></th><th>Model / part no.</th><th>Vendor</th><th>Qty<span class="req" aria-hidden="true">*</span></th><th>Unit<span class="req" aria-hidden="true">*</span></th><th>Unit price<span class="req" aria-hidden="true">*</span></th><th class="num">Line total</th><th>Link</th><th>Notes</th><th></th></tr></thead>
+    <tbody>
+      {% for li in req.lines %}{% include "requests/_line_row.html" %}{% else %}{% with li=None %}{% include "requests/_line_row.html" %}{% endwith %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <button type="button" class="secondary" hx-get="/requests/line-row" hx-target="#lines tbody" hx-swap="beforeend">+ Add line</button>
+  <div class="grid3 totals">
+    <label>Shipping / freight (estimate OK) <input name="shipping" inputmode="decimal" class="extra" value="{{ req.shipping if req.shipping else "" }}"></label>
+    <label>Sales tax <input name="sales_tax" inputmode="decimal" class="extra" value="{{ req.sales_tax if req.sales_tax else "" }}"></label>
+    <div class="total-box">PR total <strong id="pr-total">{{ req.total|money }}</strong></div>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>How was the vendor chosen?</legend>
+  <div class="grid3">
+    <label>Competition
+      <select name="competition_type" id="competition_type" aria-required="true"><option value="">— choose —</option>
+      {% for c in competition_types %}<option value="{{ c.value }}" {% if req.competition_type == c %}selected{% endif %}>{{ COMPETITION_LABELS[c] }}</option>{% endfor %}</select></label>
+    <label class="only-competed">Number of quotes received <input name="quotes_received" type="number" min="0" data-min="2" aria-required="true" value="{{ req.quotes_received if req.quotes_received is not none else "" }}"></label>
+  </div>
+  <label class="only-justify">Why only this vendor or brand can meet the need (sole-source / brand-name justification)
+    <textarea name="sole_source_justification" rows="3" aria-required="true" data-minlength="20" placeholder="Unique capability, compatibility with existing equipment, proprietary item, urgency...">{{ req.sole_source_justification }}</textarea></label>
+  <p class="help">Attach quotes or the justification below the request after saving (file categories "Quote" and "Sole-source justification").</p>
+</fieldset>
+<fieldset>
+  <legend>Special instructions</legend>
+  <label>Instructions for the buyer <span class="small only-remote" hidden>(remote delivery: put the full shipping address here)</span>
+  <textarea name="special_instructions" rows="4" data-required-if-remote placeholder="Remote shipping address, sole-source reason, suggested vendors, security requirements, 'call me before ordering'...">{{ req.special_instructions }}</textarea></label>
+</fieldset>
