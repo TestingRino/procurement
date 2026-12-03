@@ -42,14 +42,13 @@ pytest 9.1.1, ruff 0.17.2.
   tables. The two concurrency tests only run on PostgreSQL.
 - `scripts/reset_test_database.py` empties a local throwaway PostgreSQL database (CI only; it
   refuses any host other than localhost).
-- **Open, 2026-12-03:** three HIGH advisories were published against the pinned base image's Alpine
-  packages: busybox 1.37.0-r31 (CVE-2026-140044, an unconfigured HTTP daemon the image never
-  runs) and OpenSSL 3.5.9-r0 (CVE-2026-107494 and CVE-2026-124709, QUIC denial of service; Python's
-  `ssl` module doesn't use QUIC). Fixed packages exist (busybox r32, OpenSSL 3.5.10-r0), but
-  `python:3.12-alpine3.24` has not been republished yet: its digest is still the one pinned above.
-  The trivy gate (HIGH/CRITICAL, fixable) will fail the staging deploy until the base image digest
-  is bumped. Do that as soon as a newer `python:3.12.x-alpine3.24` appears, re-run the image scan,
-  and record the new digest here. Don't add an ignore file.
+- **OS package updates in the Dockerfile (2026-12-03):** three HIGH advisories were published against the pinned
+  base image's Alpine packages: busybox 1.37.0-r31 (CVE-2026-140044), and OpenSSL 3.5.9-r0 (CVE-2026-107494 and
+  CVE-2026-124709, QUIC denial of service). `python:3.12-alpine3.24` had not been republished, so the Dockerfile
+  raises exactly those packages to their fixed versions (busybox r32, OpenSSL 3.5.10-r0) as **minimum versions**.
+  The build fails if the mirror can't supply them. **Remove that step** when the base image digest is bumped to
+  one that already contains them, and record the new digest here. smoke-landing blocks every HIGH, fixed or not,
+  so don't add an ignore file; an expiring exception in smoke-landing is the only sanctioned alternative.
 - The image removes libnsl/libtirpc/krb5-libs (only Python's unused `nis` module linked them;
   krb5-libs 1.22.2-r1 had HIGH CVEs). `psycopg-binary` vendors its own libpq and Kerberos client
   libraries inside the wheel; image scanners don't see those, and they only matter when

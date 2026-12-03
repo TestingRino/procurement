@@ -78,7 +78,7 @@ scripts/staging-secrets.sh --deploy
 To read the admin password when you need to sign in (this needs permission to read secret values):
 
 ```bash
-gcloud secrets versions access latest --secret smoke-procurementautomation-PT_LOCAL_ADMIN_PASSWORD --project testingrino-smoke
+gcloud secrets versions access latest --secret smoke-procurement-PT_LOCAL_ADMIN_PASSWORD --project testingrino-smoke
 ```
 
 Use `--rotate` to replace both secrets, for example after someone leaves the test group. That
@@ -89,7 +89,7 @@ signs everyone out and changes the admin password at the next deploy.
 Only if Entra sign-in should be offered too:
 
 ```bash
-bin/smokectl secret set ProcurementAutomation PT_OIDC_CLIENT_SECRET
+bin/smokectl secret set procurement PT_OIDC_CLIENT_SECRET
 ```
 
 ## Checking it like the gate does

@@ -35,13 +35,15 @@ python scripts/verify_deployment.py \
   --url https://procurement.example.internal \
   --profile production \
   --require-evidence \
-  --log-check-cmd     './pipeline/siem-find-marker.sh "$MARKER"' \
+  --log-check-cmd     './pipeline/siem-find-marker.sh' \
   --monitor-check-cmd './pipeline/monitoring-status.sh procurement' \
   --backup-dir /backup \
   --json evidence.json
 ```
 
-It needs only Python 3.12; no packages. If your internal CA is not in the system store, set `SSL_CERT_FILE` or pass `--cafile`.
+Hooks are programs, run without a shell: the command is split like a shell command, but `$MARKER` and `$TARGET_URL` are *not* expanded in it. The program reads them from its environment (`MARKER` is the probe marker to find, `TARGET_URL` the service address). For pipes or redirects, put them in a script and pass the script's path.
+
+The verifier needs only Python 3.12; no packages. If your internal CA is not in the system store, set `SSL_CERT_FILE` or pass `--cafile`.
 
 **The two hooks are yours to write.** Each receives `$MARKER` (a unique string such as `PTCHK-1a2b3c4d5e6f`) and
 `$TARGET_URL`, and must exit 0 only on success. Examples of what they do:
@@ -69,7 +71,7 @@ verify-deployment:
   needs: [deploy-production]
   script:
     - python scripts/verify_deployment.py --url "$PROD_URL" --profile production --require-evidence
-        --log-check-cmd './pipeline/siem-find-marker.sh "$MARKER"'
+        --log-check-cmd './pipeline/siem-find-marker.sh'
         --monitor-check-cmd './pipeline/monitoring-status.sh procurement'
         --json evidence.json
   artifacts:

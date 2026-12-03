@@ -17,6 +17,16 @@ RUN deps="$(apk info -R .python-rundeps 2>/dev/null | grep '^so:' | grep -vE 'li
     && rm -f /usr/local/lib/python3.12/lib-dynload/nis.cpython-312-*.so \
     && if apk info -e libnsl libtirpc krb5-libs >/dev/null 2>&1; then echo "Kerberos/RPC libraries still installed" >&2; exit 1; fi
 
+# OS package fixes that are newer than the pinned base image. smoke-landing blocks on every HIGH CVE
+# whether or not a fix exists, and this base (published 2026-11-05) predates fixes for busybox
+# (CVE-2026-140044) and OpenSSL (CVE-2026-107494, CVE-2026-124709; QUIC denial of service).
+# These are minimum versions, not pins: the build FAILS if the Alpine mirror can't supply them, and
+# takes anything newer. Remove this step when the base image digest above is bumped to one that
+# already contains these versions (docs/TOOLING.md).
+RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
+    && if apk info -e libnsl libtirpc krb5-libs >/dev/null 2>&1; then echo "Kerberos/RPC libraries came back" >&2; exit 1; fi
+
 WORKDIR /srv/app
 COPY requirements/base.txt requirements/base.txt
 # Production dependencies only, from the hash-locked file (--require-hashes refuses anything else).
@@ -44,5 +54,5 @@ USER pt
 # Safe defaults: production rules unless the deployment says otherwise (see app/config.py).
 ENV PT_ENV=production PT_UPLOAD_DIR=/data/uploads PORT=8080
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import os,sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8080') + '/healthz').status == 200 else 1)"
+HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import os,sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8080') + '/health').status == 200 else 1)"
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
