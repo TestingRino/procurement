@@ -108,15 +108,26 @@ def test_the_log_check_hook_gets_the_marker_and_must_find_it(serve, tmp_path, mo
     try:
         url = serve(**STAGING)
         out = tmp_path / "ev.json"
+        # hooks are programs (no shell); they read MARKER and TARGET_URL from their environment
+        def hook(name: str, body: str) -> str:
+            path = tmp_path / name
+            path.write_text("#!/bin/sh\n" + body + "\n")
+            path.chmod(0o755)
+            return str(path)
+
+        find_in_log = hook("find.sh", f'grep -q "$MARKER" {log_file}')
+        find_in_empty = hook("find_empty.sh", f'grep -q "$MARKER" {tmp_path / "empty.log"}')
+        monitor_ok = hook("mon_ok.sh", 'test -n "$TARGET_URL"')
+        monitor_down = hook("mon_down.sh", "exit 3")
         # the marker was really written to the access log, so this hook passes
-        assert run(url, "--log-check-cmd", f'grep -q "$MARKER" {log_file}', "--log-wait", "5",
-                   "--monitor-check-cmd", 'test -n "$TARGET_URL"', "--json", str(out)) == 0
+        assert run(url, "--log-check-cmd", find_in_log, "--log-wait", "5",
+                   "--monitor-check-cmd", monitor_ok, "--json", str(out)) == 0
         assert statuses(out)["log_pipeline"] == "PASS" and statuses(out)["monitoring"] == "PASS"
         # a log store that never receives the marker fails the gate
-        assert run(url, "--log-check-cmd", f'grep -q "$MARKER" {tmp_path / "empty.log"}', "--log-wait", "0",
+        assert run(url, "--log-check-cmd", find_in_empty, "--log-wait", "0",
                    "--json", str(out)) == 1
         assert statuses(out)["log_pipeline"] == "FAIL"
-        assert run(url, "--monitor-check-cmd", "exit 3", "--json", str(out)) == 1
+        assert run(url, "--monitor-check-cmd", monitor_down, "--json", str(out)) == 1
         assert statuses(out)["monitoring"] == "FAIL"
     finally:
         logging.getLogger("procurement.access").removeHandler(handler)

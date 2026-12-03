@@ -5,7 +5,7 @@
 #   scripts/staging-secrets.sh [--rotate] [--deploy] [--dry-run] [--smokectl PATH]
 #
 #   --rotate     replace secrets that already exist (default: keep them; signs everyone out)
-#   --deploy     run `smokectl deploy ProcurementAutomation` afterwards (secrets reach staging on deploy)
+#   --deploy     run `smokectl deploy procurement` afterwards (secrets reach staging on deploy)
 #   --dry-run    show what would happen; generate and store nothing
 #   --smokectl   path to smoke-landing's bin/smokectl (default: ~/smoke-landing/bin/smokectl)
 #   --explain    say why before doing it
@@ -14,12 +14,12 @@
 # Run in Cloud Shell as someone who can add smoke secrets (`smokectl grant-secrets`).
 # Each value is generated and piped straight into `smokectl secret set`: it is never printed,
 # written to disk, or kept in a shell variable. smoke-landing stores it as
-# smoke-procurementautomation-<KEY> and wires it into the staging service on the next deploy.
+# smoke-procurement-<KEY> and wires it into the staging service on the next deploy.
 #
 # Exit codes: 0 done (or nothing to do), 1 a secret could not be stored, 2 cannot run.
 set -euo pipefail
 
-APP="ProcurementAutomation"
+APP="procurement"
 SMOKECTL="${HOME}/smoke-landing/bin/smokectl"
 ROTATE=false; DEPLOY=false; DRY=false; EXPLAIN=false
 

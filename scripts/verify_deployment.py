@@ -37,10 +37,12 @@ import argparse
 import json
 import os
 import re
+import shlex
 import socket
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -209,18 +211,30 @@ def check_tls(t: Target, rep: Report, profile: str) -> None:
 
 
 def run_hook(cmd: str, env_extra: dict[str, str], timeout: float, retry_seconds: float = 0) -> tuple[bool, str]:
+    """Run the operator's hook program (no shell). The command is split like a shell would split it,
+    but variables are NOT expanded: the hook reads MARKER and TARGET_URL from its environment.
+    To use pipes or redirects, put them in a script and give the script's path here."""
+    try:
+        argv = shlex.split(cmd)
+    except ValueError as e:
+        return False, f"cannot parse the hook command ({e}). Quote it like a shell command, without pipes."
+    if not argv:
+        return False, "the hook command is empty"
     env = {**os.environ, **env_extra}
+    waiter = threading.Event()
     deadline = time.monotonic() + retry_seconds
     while True:
         try:
-            r = subprocess.run(cmd, shell=True, env=env, capture_output=True, text=True, timeout=timeout)  # noqa: S602  the operator's own hook
+            r = subprocess.run(["/usr/bin/env", "--", *argv], env=env, capture_output=True, text=True, timeout=timeout)  # noqa: S603  the operator's own hook, run without a shell
         except subprocess.TimeoutExpired:
             return False, f"timed out after {timeout:.0f}s"
+        except OSError as e:
+            return False, f"could not start the hook: {e}"
         if r.returncode == 0:
             return True, (r.stdout.strip().splitlines() or [""])[-1][:200]
         if time.monotonic() >= deadline:
             return False, f"exit {r.returncode}: {(r.stderr or r.stdout).strip()[:200]}"
-        time.sleep(5)
+        waiter.wait(5)  # poll interval while the log store catches up
 
 
 def check_logging(t: Target, rep: Report, args: argparse.Namespace) -> None:
