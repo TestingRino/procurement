@@ -18,7 +18,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S105", "S106", "S603", "S607"]  # S603/S607: tests run this repo's own scripts
+"tests/*" = ["S101", "S105", "S106", "S603", "S607", "N802"]  # S603/S607: tests run this repo's own scripts; N802: test_REQ_### names
 "migrations/*" = ["I", "UP"]
 
 [tool.pytest.ini_options]
