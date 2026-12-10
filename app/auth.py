@@ -111,8 +111,11 @@ async def login(request: Request):  # type: ignore[no-untyped-def]
         return render(request, "login.html", user=None, sso=s.oidc_configured, error="")
     if not s.oidc_configured:
         # Nothing configured yet: fail closed, nobody can sign in.
-        raise HTTPException(status_code=503, detail="Sign-in isn't configured on this deployment yet. "
-                            "An administrator needs to add the Entra ID settings or turn on local accounts.")
+        raise HTTPException(
+            status_code=503,
+            detail="Sign-in isn't configured on this deployment yet. "
+            "An administrator needs to add the Entra ID settings or turn on local accounts.",
+        )
     return await oauth_client().authorize_redirect(request, s.base_url.rstrip("/") + "/auth/callback")
 
 
@@ -148,17 +151,30 @@ async def login_local(request: Request, db: Session = Depends(get_db)):  # type:
     if user is None or locked or not ok or not user.is_active:
         # Failed sign-ins go to the application log (for the SIEM); never the password, and the address
         # is quoted so a crafted value can't forge log lines.
-        why = ("unknown account" if user is None else "account locked" if locked
-               else "inactive account" if ok and not user.is_active else "wrong password")
-        log.warning("failed sign-in for %r from %s: %s", email[:100],
-                    request.client.host if request.client else "?", why)
+        why = (
+            "unknown account"
+            if user is None
+            else "account locked"
+            if locked
+            else "inactive account"
+            if ok and not user.is_active
+            else "wrong password"
+        )
+        log.warning(
+            "failed sign-in for %r from %s: %s", email[:100], request.client.host if request.client else "?", why
+        )
         if user is not None and not locked and not ok:
             user.failed_logins += 1
             if user.failed_logins >= s.login_max_failures:
                 user.locked_until = now + timedelta(minutes=s.login_lockout_minutes)
                 user.failed_logins = 0
-                audit(db, None, None, "login_locked", f"{user.email} locked for {s.login_lockout_minutes} minutes "
-                      "after repeated wrong passwords")
+                audit(
+                    db,
+                    None,
+                    None,
+                    "login_locked",
+                    f"{user.email} locked for {s.login_lockout_minutes} minutes after repeated wrong passwords",
+                )
             db.commit()
         msg = "Email or password is incorrect, or the account is locked. Try again in a few minutes, or ask an admin."
         return render(request, "login.html", 401, user=None, sso=s.oidc_configured, error=msg, email=email)

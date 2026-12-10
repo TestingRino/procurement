@@ -47,7 +47,9 @@ def test_query_strings_and_bodies_are_never_logged(client, users, caplog):
     login(client, users["requestor"])
     client.get("/?q=confidential-search-term&token=abc123")
     client.post("/requests/new", data={"title": "secret-title-text", "csrf_token": "x"})
-    text = " ".join(r.getMessage() + json.dumps(r.__dict__.get("path", "")) for r in records(caplog, "procurement.access"))
+    text = " ".join(
+        r.getMessage() + json.dumps(r.__dict__.get("path", "")) for r in records(caplog, "procurement.access")
+    )
     for secret in ("confidential-search-term", "abc123", "secret-title-text"):
         assert secret not in text
 
@@ -56,8 +58,9 @@ def test_error_levels_and_quiet_paths(client, users, caplog):
     caplog.set_level(logging.INFO)
     client.get("/health")
     client.get("/static/app.css")
-    assert not [r for r in records(caplog, "procurement.access") if r.path in ("/health", "/static/app.css")], \
+    assert not [r for r in records(caplog, "procurement.access") if r.path in ("/health", "/static/app.css")], (
         "probes and static files are DEBUG only"
+    )
     login(client, users["requestor"])
     client.get("/nonexistent-page")
     assert records(caplog, "procurement.access")[-1].levelno == logging.WARNING  # 404
@@ -125,8 +128,11 @@ def test_sign_in_and_failures_are_in_the_log_without_the_password(db, users, mon
     with TestClient(create_app(), base_url="https://testserver") as c:
         for pw in (bad, good):
             tok = re.search(r'name="csrf_token" value="([^"]+)"', c.get("/login").text).group(1)
-            c.post("/login", data={"csrf_token": tok, "email": "requestor@example.com", "password": pw},
-                   follow_redirects=False)
+            c.post(
+                "/login",
+                data={"csrf_token": tok, "email": "requestor@example.com", "password": pw},
+                follow_redirects=False,
+            )
     get_settings.cache_clear()
     everything = "\n".join(r.getMessage() for r in caplog.records)
     assert "failed sign-in" in everything and "action=login" in everything

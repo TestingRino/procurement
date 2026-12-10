@@ -112,7 +112,7 @@ def _one_line(text: str, limit: int) -> str:
 
 
 def _plausible_address(addr: str) -> bool:
-    return "@" in addr and not any(c in addr for c in "\r\n\t ,;<>\"") and len(addr) <= 255
+    return "@" in addr and not any(c in addr for c in '\r\n\t ,;<>"') and len(addr) <= 255
 
 
 def queue_mail(db: Session, to: list[str] | set[str], subject: str, body: str) -> None:
@@ -179,9 +179,7 @@ def fiscal_year(when: datetime, start_month: int) -> int:
 
 def next_pr_number(db: Session, when: datetime) -> str:
     fy = fiscal_year(when, get_app_settings(db).fiscal_year_start_month)
-    counter = db.execute(
-        select(PrCounter).where(PrCounter.fiscal_year == fy).with_for_update()
-    ).scalar_one_or_none()
+    counter = db.execute(select(PrCounter).where(PrCounter.fiscal_year == fy).with_for_update()).scalar_one_or_none()
     if counter is None:
         counter = PrCounter(fiscal_year=fy, next_value=1)
         db.add(counter)
@@ -252,8 +250,10 @@ def po_review_warning(db: Session) -> str:
     n = sum(1 for u in g.members if u.is_active and u.is_procurement_admin)
     if n >= 2:
         return ""
-    return (f"Draft POs are reviewed by '{g.name}', which has {n} active procurement admin(s). It needs at "
-            "least two, because the Rep who prepared a PO can't review it. Add members under Groups.")
+    return (
+        f"Draft POs are reviewed by '{g.name}', which has {n} active procurement admin(s). It needs at "
+        "least two, because the Rep who prepared a PO can't review it. Add members under Groups."
+    )
 
 
 def validate_rules(db: Session) -> list[str]:
@@ -278,10 +278,7 @@ def validate_rules(db: Session) -> list[str]:
 
 def eligible_group_members(group: ApprovalGroup, req: PurchaseRequest) -> list[User]:
     amount = req.approval_amount
-    return [
-        u for u in group.members
-        if u.is_active and not req.is_party(u) and u.can_approve_amount(amount)
-    ]
+    return [u for u in group.members if u.is_active and not req.is_party(u) and u.can_approve_amount(amount)]
 
 
 def _delegated(user: User | None) -> tuple[User | None, str]:
@@ -293,8 +290,9 @@ def _delegated(user: User | None) -> tuple[User | None, str]:
     return user, ""
 
 
-def _check_user_step(step: ApprovalStep, user: User | None, req: PurchaseRequest, label: str,
-                     seen: dict[int, int]) -> None:
+def _check_user_step(
+    step: ApprovalStep, user: User | None, req: PurchaseRequest, label: str, seen: dict[int, int]
+) -> None:
     user, note = _delegated(user)
     step.user = user
     amount = req.approval_amount
@@ -327,9 +325,7 @@ def build_chain(db: Session, req: PurchaseRequest, choices: dict[int, int] | Non
     approve; the requestor only picks who in each group. Without a choice, any eligible member can
     decide."""
     choices = choices or {}
-    rules = db.scalars(
-        select(RouteRule).where(RouteRule.cost_type == req.cost_type).order_by(RouteRule.sequence)
-    ).all()
+    rules = db.scalars(select(RouteRule).where(RouteRule.cost_type == req.cost_type).order_by(RouteRule.sequence)).all()
     if not rules:
         raise WorkflowError(
             f"No approval routing is configured for {req.cost_type.value} requests. "
@@ -347,8 +343,15 @@ def build_chain(db: Session, req: PurchaseRequest, choices: dict[int, int] | Non
         )
     cat = req.category
     if cat is not None and cat.is_active and cat.review_group is not None:
-        plan.insert(0, {"kind": RouteKind.GROUP, "label": cat.review_label or f"{cat.name} review",
-                        "group": cat.review_group, "review": True})
+        plan.insert(
+            0,
+            {
+                "kind": RouteKind.GROUP,
+                "label": cat.review_label or f"{cat.name} review",
+                "group": cat.review_group,
+                "review": True,
+            },
+        )
 
     steps: list[ApprovalStep] = []
     seen: dict[int, int] = {}  # user id -> sequence of the step they already hold
@@ -360,8 +363,12 @@ def build_chain(db: Session, req: PurchaseRequest, choices: dict[int, int] | Non
         rule: RouteRule | None = p.get("rule")
         kind: RouteKind = p["kind"]
         step = ApprovalStep(
-            round=req.approval_round, sequence=0 if is_review else seq, label=p["label"], kind=kind,
-            state=StepState.WAITING, is_review=is_review,
+            round=req.approval_round,
+            sequence=0 if is_review else seq,
+            label=p["label"],
+            kind=kind,
+            state=StepState.WAITING,
+            is_review=is_review,
         )
         if kind == RouteKind.GROUP:
             group = rule.group if rule is not None else p.get("group")
@@ -378,8 +385,10 @@ def build_chain(db: Session, req: PurchaseRequest, choices: dict[int, int] | Non
                 if chosen is None:
                     raise WorkflowError(f"Choose someone from {group.name} for '{p['label']}'.")
                 if chosen.id in seen:
-                    raise WorkflowError(f"{chosen.display_name} already approves step {seen[chosen.id]}; "
-                                        f"choose someone else for '{p['label']}' (one approval per person).")
+                    raise WorkflowError(
+                        f"{chosen.display_name} already approves step {seen[chosen.id]}; "
+                        f"choose someone else for '{p['label']}' (one approval per person)."
+                    )
                 step.user = chosen
                 seen[chosen.id] = step.sequence
                 step.comment = "Chosen by the requestor."
@@ -403,16 +412,25 @@ def chain_preview(db: Session, req: PurchaseRequest) -> list[tuple[ApprovalStep,
         req.approval_round -= 1
     out = []
     for s in steps:
-        opts = (eligible_group_members(s.group, req)
-                if s.kind == RouteKind.GROUP and s.group is not None and s.state == StepState.WAITING else [])
+        opts = (
+            eligible_group_members(s.group, req)
+            if s.kind == RouteKind.GROUP and s.group is not None and s.state == StepState.WAITING
+            else []
+        )
         out.append((s, sorted(opts, key=lambda u: u.display_name)))
         if s in db:
             db.expunge(s)
     return out
 
 
-def _start_round(db: Session, req: PurchaseRequest, actor: User | None, reason: str,
-                 resume: RequestStatus | None = None, choices: dict[int, int] | None = None) -> None:
+def _start_round(
+    db: Session,
+    req: PurchaseRequest,
+    actor: User | None,
+    reason: str,
+    resume: RequestStatus | None = None,
+    choices: dict[int, int] | None = None,
+) -> None:
     for s in req.current_steps:
         if s.state in OPEN_STEP_STATES:
             s.state = StepState.CANCELLED
@@ -427,7 +445,11 @@ def _start_round(db: Session, req: PurchaseRequest, actor: User | None, reason: 
     req.status = RequestStatus.IN_APPROVAL
     db.flush()
     audit(
-        db, req, actor, "round_started", f"Approval round {req.approval_round} started: {reason}",
+        db,
+        req,
+        actor,
+        "round_started",
+        f"Approval round {req.approval_round} started: {reason}",
         steps=[f"{s.sequence}. {s.label}: {s.assignee_label} [{s.state.value}]" for s in req.current_steps],
         amount=req.approval_amount,
     )
@@ -445,8 +467,13 @@ def step_recipients(req: PurchaseRequest, step: ApprovalStep) -> list[str]:
     return []
 
 
-_STEP_WORDS = {StepState.APPROVED: "done", StepState.SKIPPED: "skipped", StepState.PENDING: "WAITING NOW",
-               StepState.UNASSIGNED: "waiting for an admin to pick an approver", StepState.WAITING: "next"}
+_STEP_WORDS = {
+    StepState.APPROVED: "done",
+    StepState.SKIPPED: "skipped",
+    StepState.PENDING: "WAITING NOW",
+    StepState.UNASSIGNED: "waiting for an admin to pick an approver",
+    StepState.WAITING: "next",
+}
 
 
 def _chain_text(req: PurchaseRequest) -> str:
@@ -463,17 +490,22 @@ def notify_step(db: Session, req: PurchaseRequest, step: ApprovalStep) -> None:
     if step.state == StepState.PENDING:
         why = ""
         if req.resume_status is not None:
-            why = (f"\nThis is a RE-APPROVAL: the cost rose to {money(req.approval_amount)} "
-                   f"after the earlier approval.\n")
+            why = (
+                f"\nThis is a RE-APPROVAL: the cost rose to {money(req.approval_amount)} after the earlier approval.\n"
+            )
         queue_mail(
-            db, step_recipients(req, step), f"Approval needed: {_ref(req)} – {req.title}",
+            db,
+            step_recipients(req, step),
+            f"Approval needed: {_ref(req)} – {req.title}",
             f"{req.requestor.display_name} requested {req.title} ({money(req.approval_amount)}).{why}\n"
             f"You are asked to {'review' if step.is_review else 'approve'} as: {step.label}.\n\n"
             f"Review and decide: {url}\n",
         )
     elif step.state == StepState.UNASSIGNED:
         queue_mail(
-            db, [u.email for u in admins(db)], f"Routing needed: {_ref(req)}",
+            db,
+            [u.email for u in admins(db)],
+            f"Routing needed: {_ref(req)}",
             f"Step {step.sequence} ({step.label}) has no approver. {step.comment}\n\nAssign one: {url}\n",
         )
 
@@ -483,8 +515,13 @@ def _activate(db: Session, req: PurchaseRequest, step: ApprovalStep) -> None:
     if step.user is not None:
         d, note = _delegated(step.user)
         if d is not step.user and d is not None and not req.is_party(d) and d.can_approve_amount(req.approval_amount):
-            audit(db, req, None, "step_delegated", f"Step {step.sequence} ({step.label}) delegated "
-                  f"from {step.user.display_name} to {d.display_name}")
+            audit(
+                db,
+                req,
+                None,
+                "step_delegated",
+                f"Step {step.sequence} ({step.label}) delegated from {step.user.display_name} to {d.display_name}",
+            )
             step.user = d
             step.comment = note
     step.state = StepState.PENDING
@@ -514,22 +551,35 @@ def advance(db: Session, req: PurchaseRequest) -> None:
     req.approved_basis_total = req.round_basis_total  # this round's amount is now approved
     if resume is not None and resume != RequestStatus.APPROVED:
         req.status = resume
-        audit(db, req, None, "reapproved", f"Cost increase to {money(req.approval_amount)} approved; "
-              f"back to {req.status_label}.")
+        audit(
+            db,
+            req,
+            None,
+            "reapproved",
+            f"Cost increase to {money(req.approval_amount)} approved; back to {req.status_label}.",
+        )
         to = [u.email for u in admins(db) if u.is_procurement_admin] + ([req.buyer.email] if req.buyer else [])
-        queue_mail(db, to + party_emails(req), f"Cost increase approved: {_ref(req)} – {req.title}",
-                   f"The higher cost ({money(req.approval_amount)}) is approved.\n\n{request_url(req)}\n")
+        queue_mail(
+            db,
+            to + party_emails(req),
+            f"Cost increase approved: {_ref(req)} – {req.title}",
+            f"The higher cost ({money(req.approval_amount)}) is approved.\n\n{request_url(req)}\n",
+        )
         return
     req.status = RequestStatus.APPROVED
     req.approved_at = req.approved_at or now()
     audit(db, req, None, "approved", "All approvals complete; waiting for a Procurement Rep to accept it.")
     queue_mail(
-        db, party_emails(req), f"Approved: {_ref(req)} – {req.title}",
+        db,
+        party_emails(req),
+        f"Approved: {_ref(req)} – {req.title}",
         "All approvals are complete. A Procurement Rep will check it, assign the PR number and start "
         f"the purchase.\n\n{request_url(req)}\n",
     )
     queue_mail(
-        db, procurement_emails(db), f"Approved, ready for Procurement: {_ref(req)} – {req.title}",
+        db,
+        procurement_emails(db),
+        f"Approved, ready for Procurement: {_ref(req)} – {req.title}",
         f"{req.requestor.display_name}'s request is fully approved ({money(req.approval_amount)}).\n"
         "Next: check it is accurate, then Accept it to assign the PR number (or return it to the "
         f"requestor).\n\n{request_url(req)}\n",
@@ -553,13 +603,20 @@ def submit(db: Session, req: PurchaseRequest, actor: User, choices: dict[int, in
         req.prime_contract = req.prime_contract or req.project.prime_contract
         req.dpas_rating = req.dpas_rating or req.project.dpas_rating
         req.flowdown_clauses = req.flowdown_clauses or req.project.flowdown_clauses
-    audit(db, req, actor, "resubmitted" if resubmit else "submitted",
-          f"{'Resubmitted' if resubmit else 'Submitted'} {_ref(req)} for {money(req.total)}")
+    audit(
+        db,
+        req,
+        actor,
+        "resubmitted" if resubmit else "submitted",
+        f"{'Resubmitted' if resubmit else 'Submitted'} {_ref(req)} for {money(req.total)}",
+    )
     _start_round(db, req, actor, "resubmitted after changes" if resubmit else "submitted", choices=choices)
     if get_app_settings(db).notify_on_submit and req.status == RequestStatus.IN_APPROVAL:
         verb = "Resubmitted" if resubmit else "Submitted"
         queue_mail(
-            db, party_emails(req), f"{verb}: {_ref(req)} – {req.title}",
+            db,
+            party_emails(req),
+            f"{verb}: {_ref(req)} – {req.title}",
             f"{verb} for approval: {req.title} ({money(req.approval_amount)}).\n\n"
             f"Approval steps:\n{_chain_text(req)}\n\n"
             f"You'll get an email as each step is decided. Track it here: {request_url(req)}\n",
@@ -593,9 +650,7 @@ def can_decide(req: PurchaseRequest, step: ApprovalStep, user: User) -> tuple[bo
     return True, ""
 
 
-def decide(
-    db: Session, req: PurchaseRequest, step: ApprovalStep, user: User, decision: str, comment: str
-) -> None:
+def decide(db: Session, req: PurchaseRequest, step: ApprovalStep, user: User, decision: str, comment: str) -> None:
     ok, why = can_decide(req, step, user)
     if not ok:
         raise WorkflowError(why)
@@ -616,7 +671,9 @@ def decide(
             # The final approval sends its own "Approved" email instead.
             done = "review completed" if step.is_review else "approved"
             queue_mail(
-                db, party_emails(req), f"Step {done}: {_ref(req)} – {req.title}",
+                db,
+                party_emails(req),
+                f"Step {done}: {_ref(req)} – {req.title}",
                 f"{user.display_name} ({step.label}) {done} your request."
                 f"{(' Comment: ' + comment) if comment else ''}\n\n"
                 f"Approval steps:\n{_chain_text(req)}\n\n{request_url(req)}\n",
@@ -632,13 +689,23 @@ def decide(
         back = req.resume_status
         req.resume_status = None
         req.status = back
-        audit(db, req, user, "overrun_not_approved",
-              f"Cost increase to {money(req.approval_amount)} not approved by {step.label}", comment=comment)
+        audit(
+            db,
+            req,
+            user,
+            "overrun_not_approved",
+            f"Cost increase to {money(req.approval_amount)} not approved by {step.label}",
+            comment=comment,
+        )
         to = [u.email for u in admins(db) if u.is_procurement_admin] + ([req.buyer.email] if req.buyer else [])
-        queue_mail(db, to + party_emails(req), f"Cost increase NOT approved: {_ref(req)}",
-                   f"{user.display_name} ({step.label}) did not approve the higher cost.\nComment: {comment}\n\n"
-                   "Procurement: reduce the amount with the vendor, cancel or return items, then update the "
-                   f"request. It can't be ordered or closed until the cost is back within tolerance.\n\n{request_url(req)}\n")
+        queue_mail(
+            db,
+            to + party_emails(req),
+            f"Cost increase NOT approved: {_ref(req)}",
+            f"{user.display_name} ({step.label}) did not approve the higher cost.\nComment: {comment}\n\n"
+            "Procurement: reduce the amount with the vendor, cancel or return items, then update the "
+            f"request. It can't be ordered or closed until the cost is back within tolerance.\n\n{request_url(req)}\n",
+        )
         return
     if decision == "reject":
         req.status = RequestStatus.REJECTED
@@ -648,7 +715,9 @@ def decide(
         verb = "returned for changes"
     audit(db, req, user, f"step_{decision}", f"Step {step.sequence} ({step.label}) {verb}", comment=comment)
     queue_mail(
-        db, party_emails(req), f"{_ref(req)} {verb}: {req.title}",
+        db,
+        party_emails(req),
+        f"{_ref(req)} {verb}: {req.title}",
         f"{user.display_name} ({step.label}) {verb} your request.\n\nComment: {comment}\n\n{request_url(req)}\n",
     )
 
@@ -677,9 +746,10 @@ def check_overrun(db: Session, req: PurchaseRequest, actor: User | None, what: s
     if not exceeds_tolerance(db, req):
         return False
     pct = get_app_settings(db).overrun_tolerance_pct
-    basis = (req.round_basis_total if req.status == RequestStatus.IN_APPROVAL else req.approved_basis_total) or Decimal("0")
-    reason = (f"{what}: {money(req.approval_amount)} is more than {qty(pct)}% over the approved "
-              f"{money(basis)}")
+    basis = (req.round_basis_total if req.status == RequestStatus.IN_APPROVAL else req.approved_basis_total) or Decimal(
+        "0"
+    )
+    reason = f"{what}: {money(req.approval_amount)} is more than {qty(pct)}% over the approved {money(basis)}"
     if req.status == RequestStatus.IN_APPROVAL:
         _start_round(db, req, actor, reason, resume=req.resume_status)
         return True
@@ -710,8 +780,9 @@ def _require_open_step(req: PurchaseRequest, step: ApprovalStep) -> None:
         raise WorkflowError("This step is already decided; restart approvals to change it.")
 
 
-def _check_assignee(db: Session, req: PurchaseRequest, admin: User, user: User | None,
-                    group: ApprovalGroup | None) -> None:
+def _check_assignee(
+    db: Session, req: PurchaseRequest, admin: User, user: User | None, group: ApprovalGroup | None
+) -> None:
     if (user is None) == (group is None):
         raise WorkflowError("Choose either one person or one group.")
     if user is not None:
@@ -726,8 +797,13 @@ def _check_assignee(db: Session, req: PurchaseRequest, admin: User, user: User |
 
 
 def reassign_step(
-    db: Session, req: PurchaseRequest, step: ApprovalStep, admin: User,
-    user: User | None, group: ApprovalGroup | None, reason: str,
+    db: Session,
+    req: PurchaseRequest,
+    step: ApprovalStep,
+    admin: User,
+    user: User | None,
+    group: ApprovalGroup | None,
+    reason: str,
 ) -> None:
     require_admin(admin, req)
     _require_open_step(req, step)
@@ -741,9 +817,14 @@ def reassign_step(
         step.state = StepState.WAITING
         step.pending_since = None
     db.flush()
-    audit(db, req, admin, "step_reassigned",
-          f"Step {step.sequence} ({step.label}) reassigned from {before} to {step.assignee_label}",
-          reason=reason)
+    audit(
+        db,
+        req,
+        admin,
+        "step_reassigned",
+        f"Step {step.sequence} ({step.label}) reassigned from {before} to {step.assignee_label}",
+        reason=reason,
+    )
     if was_pending:
         step.pending_since = now()
         step.last_reminded_at = step.escalated_at = None
@@ -768,8 +849,13 @@ def skip_step(db: Session, req: PurchaseRequest, step: ApprovalStep, admin: User
 
 
 def add_step(
-    db: Session, req: PurchaseRequest, admin: User, label: str,
-    user: User | None, group: ApprovalGroup | None, reason: str,
+    db: Session,
+    req: PurchaseRequest,
+    admin: User,
+    label: str,
+    user: User | None,
+    group: ApprovalGroup | None,
+    reason: str,
 ) -> None:
     require_admin(admin, req)
     if req.status != RequestStatus.IN_APPROVAL:
@@ -779,9 +865,14 @@ def add_step(
     _check_assignee(db, req, admin, user, group)
     seq = max((s.sequence for s in req.current_steps), default=0) + 1
     step = ApprovalStep(
-        round=req.approval_round, sequence=seq, label=label.strip() or "Additional approver",
-        kind=RouteKind.USER if user else RouteKind.GROUP, user=user, group=group,
-        state=StepState.WAITING, rerouted_by_id=admin.id,
+        round=req.approval_round,
+        sequence=seq,
+        label=label.strip() or "Additional approver",
+        kind=RouteKind.USER if user else RouteKind.GROUP,
+        user=user,
+        group=group,
+        state=StepState.WAITING,
+        rerouted_by_id=admin.id,
     )
     req.steps.append(step)
     db.flush()
@@ -836,11 +927,14 @@ def send_reminders(db: Session, at: datetime | None = None) -> tuple[int, int]:
     s = get_app_settings(db)
     reminders = escalations = 0
     q = (
-        select(ApprovalStep).join(PurchaseRequest)
-        .where(PurchaseRequest.status == RequestStatus.IN_APPROVAL,
-               ApprovalStep.round == PurchaseRequest.approval_round,
-               ApprovalStep.state.in_([StepState.PENDING, StepState.UNASSIGNED]),
-               ApprovalStep.pending_since.is_not(None))
+        select(ApprovalStep)
+        .join(PurchaseRequest)
+        .where(
+            PurchaseRequest.status == RequestStatus.IN_APPROVAL,
+            ApprovalStep.round == PurchaseRequest.approval_round,
+            ApprovalStep.state.in_([StepState.PENDING, StepState.UNASSIGNED]),
+            ApprovalStep.pending_since.is_not(None),
+        )
     )
     for step in db.scalars(q).all():
         req = step.request
@@ -848,7 +942,11 @@ def send_reminders(db: Session, at: datetime | None = None) -> tuple[int, int]:
         if since.tzinfo is None:  # SQLite returns naive datetimes; they are UTC
             since = since.replace(tzinfo=UTC)
         waited = business_days_between(since, at)
-        last = step.last_reminded_at.replace(tzinfo=UTC) if step.last_reminded_at and step.last_reminded_at.tzinfo is None else step.last_reminded_at
+        last = (
+            step.last_reminded_at.replace(tzinfo=UTC)
+            if step.last_reminded_at and step.last_reminded_at.tzinfo is None
+            else step.last_reminded_at
+        )
         due = s.reminder_after_days > 0 and waited >= s.reminder_after_days
         repeat_ok = last is None or business_days_between(last, at) >= max(1, s.reminder_repeat_days)
         under_cap = s.reminder_max <= 0 or step.reminders_sent < s.reminder_max
@@ -856,20 +954,34 @@ def send_reminders(db: Session, at: datetime | None = None) -> tuple[int, int]:
             to = step_recipients(req, step) if step.state == StepState.PENDING else [u.email for u in admins(db)]
             n = step.reminders_sent + 1
             of = f" of {s.reminder_max}" if s.reminder_max > 0 else ""
-            queue_mail(db, to, f"Reminder: {_ref(req)} waiting {waited} business days – {req.title}",
-                       f"Reminder {n}{of}: {req.requestor.display_name}'s request {req.title} "
-                       f"({money(req.approval_amount)}) is waiting on {step.label} ({step.assignee_label}) "
-                       f"since {since:%Y-%m-%d} UTC.\n\nReview and decide: {request_url(req)}\n\n"
-                       "Out of office? Set a delegate under Out of office so requests go to them.\n")
+            queue_mail(
+                db,
+                to,
+                f"Reminder: {_ref(req)} waiting {waited} business days – {req.title}",
+                f"Reminder {n}{of}: {req.requestor.display_name}'s request {req.title} "
+                f"({money(req.approval_amount)}) is waiting on {step.label} ({step.assignee_label}) "
+                f"since {since:%Y-%m-%d} UTC.\n\nReview and decide: {request_url(req)}\n\n"
+                "Out of office? Set a delegate under Out of office so requests go to them.\n",
+            )
             step.last_reminded_at = at
             step.reminders_sent += 1
             reminders += 1
         if s.escalate_after_days > 0 and waited >= s.escalate_after_days and step.escalated_at is None:
-            queue_mail(db, [u.email for u in admins(db)], f"Escalation: {_ref(req)} stuck at {step.label}",
-                       f"Step {step.sequence} ({step.label}, {step.assignee_label}) has waited {waited} business "
-                       f"days. Consider reassigning it.\n\n{request_url(req)}\n")
+            queue_mail(
+                db,
+                [u.email for u in admins(db)],
+                f"Escalation: {_ref(req)} stuck at {step.label}",
+                f"Step {step.sequence} ({step.label}, {step.assignee_label}) has waited {waited} business "
+                f"days. Consider reassigning it.\n\n{request_url(req)}\n",
+            )
             step.escalated_at = at
-            audit(db, req, None, "escalated", f"Step {step.sequence} ({step.label}) escalated after {waited} business days")
+            audit(
+                db,
+                req,
+                None,
+                "escalated",
+                f"Step {step.sequence} ({step.label}) escalated after {waited} business days",
+            )
             escalations += 1
     return reminders, escalations
 
@@ -893,20 +1005,37 @@ def set_delegation(db: Session, user: User, delegate: User | None, until: date |
     if delegate.active_delegate(today()) is not None:
         raise WorkflowError(f"{delegate.display_name} is also delegating right now; choose someone else.")
     user.delegate, user.delegate_until = delegate, until
-    audit(db, None, actor, "delegation_set", f"{user.display_name} delegates approvals to {delegate.display_name} until {until}")
+    audit(
+        db,
+        None,
+        actor,
+        "delegation_set",
+        f"{user.display_name} delegates approvals to {delegate.display_name} until {until}",
+    )
     moved = 0
-    q = (select(ApprovalStep).join(PurchaseRequest)
-         .where(PurchaseRequest.status == RequestStatus.IN_APPROVAL,
-                ApprovalStep.round == PurchaseRequest.approval_round,
-                ApprovalStep.user_id == user.id,
-                ApprovalStep.state.in_([StepState.WAITING, StepState.PENDING])))
+    q = (
+        select(ApprovalStep)
+        .join(PurchaseRequest)
+        .where(
+            PurchaseRequest.status == RequestStatus.IN_APPROVAL,
+            ApprovalStep.round == PurchaseRequest.approval_round,
+            ApprovalStep.user_id == user.id,
+            ApprovalStep.state.in_([StepState.WAITING, StepState.PENDING]),
+        )
+    )
     for step in db.scalars(q).all():
         req = step.request
         if req.is_party(delegate) or not delegate.can_approve_amount(req.approval_amount):
             continue  # stays with the user; admins can reassign it
         step.user = delegate
         step.comment = f"Delegated by {user.display_name} (out of office until {until})."
-        audit(db, req, actor, "step_delegated", f"Step {step.sequence} ({step.label}) delegated to {delegate.display_name}")
+        audit(
+            db,
+            req,
+            actor,
+            "step_delegated",
+            f"Step {step.sequence} ({step.label}) delegated to {delegate.display_name}",
+        )
         if step.state == StepState.PENDING:
             step.pending_since = now()
             notify_step(db, req, step)
@@ -931,8 +1060,9 @@ ADMIN_STATUS_MOVES: dict[RequestStatus, set[RequestStatus]] = {
 }
 
 
-def set_status(db: Session, req: PurchaseRequest, admin: User, new: RequestStatus, reason: str,
-               *, override: bool = False) -> None:
+def set_status(
+    db: Session, req: PurchaseRequest, admin: User, new: RequestStatus, reason: str, *, override: bool = False
+) -> None:
     from app import purchasing
 
     require_admin(admin, req)
@@ -945,10 +1075,21 @@ def set_status(db: Session, req: PurchaseRequest, admin: User, new: RequestStatu
     if new == RequestStatus.CLOSED:
         problems = purchasing.closeout_problems(db, req)
         if problems and not (override and reason.strip()):
-            raise WorkflowError("Closeout checklist not complete: " + " ".join(problems)
-                                + " To close anyway, tick 'close with exceptions' and give a reason.")
+            raise WorkflowError(
+                "Closeout checklist not complete: "
+                + " ".join(problems)
+                + " To close anyway, tick 'close with exceptions' and give a reason."
+            )
         if problems:
-            audit(db, req, admin, "closed_with_exceptions", "Closed with open checklist items", items=problems, reason=reason)
+            audit(
+                db,
+                req,
+                admin,
+                "closed_with_exceptions",
+                "Closed with open checklist items",
+                items=problems,
+                reason=reason,
+            )
     if new == RequestStatus.CANCELLED and not reason.strip():
         raise WorkflowError("A reason is required to cancel a request.")
     old = req.status
@@ -963,7 +1104,9 @@ def set_status(db: Session, req: PurchaseRequest, admin: User, new: RequestStatu
     req.status = new
     audit(db, req, admin, "status_changed", f"Status {old.value} → {new.value}", reason=reason)
     queue_mail(
-        db, party_emails(req), f"{_ref(req)} is now {req.status_label}: {req.title}",
+        db,
+        party_emails(req),
+        f"{_ref(req)} is now {req.status_label}: {req.title}",
         f"Status changed to {req.status_label}.{(' Note: ' + reason) if reason else ''}\n\n{request_url(req)}\n",
     )
 

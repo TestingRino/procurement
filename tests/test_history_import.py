@@ -19,16 +19,87 @@ from app.importer import ImportFileError, read_table
 from app.models import Account, Project, PurchaseRequest, RequestStatus, User, Vendor
 from tests.conftest import csrf_of, login
 
-HEADER = ["PR NO.", "PR DATE", "REQUESTOR (LAST NAME, FIRST NAME)", "PR TOTAL", "PO NO.", "FINAL ORDER AMOUNT",
-          "DIFFERENCE (BETWEEN PR AND FINAL ORDER AMOUNT)", "VENDOR", "BUSINESS SIZE CLASSIFICATION (LB/SB/SDB/WOSB/HZ/\nVO/SDVO)",
-          "DESCRIPTION", "PROGRAM NAME", "PROJECT NO.", "ACCOUNT NO.", "ORDER RECEIVED DATE(S)", "STATUS/NOTES",
-          "METHOD ORDERED BY", "CONFIRMATION NO.", "PROCESSED BY (PROCUREMENT REP LAST NAME)"]
+HEADER = [
+    "PR NO.",
+    "PR DATE",
+    "REQUESTOR (LAST NAME, FIRST NAME)",
+    "PR TOTAL",
+    "PO NO.",
+    "FINAL ORDER AMOUNT",
+    "DIFFERENCE (BETWEEN PR AND FINAL ORDER AMOUNT)",
+    "VENDOR",
+    "BUSINESS SIZE CLASSIFICATION (LB/SB/SDB/WOSB/HZ/\nVO/SDVO)",
+    "DESCRIPTION",
+    "PROGRAM NAME",
+    "PROJECT NO.",
+    "ACCOUNT NO.",
+    "ORDER RECEIVED DATE(S)",
+    "STATUS/NOTES",
+    "METHOD ORDERED BY",
+    "CONFIRMATION NO.",
+    "PROCESSED BY (PROCUREMENT REP LAST NAME)",
+]
 ROWS = [
-    ["001-27", "2026-07-02 00:00:00", "Requestor, Riley", "500", "", "500", "0", "Example Council", "LB",
-     "Sponsorship", "", "", "9000-600-500", "2026-07-06 00:00:00", "7/6/26: Invoice received.", "With Payment", "", "Finance"],
-    ["002-27", "2026-07-06 00:00:00", "Newperson, Alex", "72528", "PO-77", "76232.95", "3704.95", "Framework", "SB",
-     "16 Framework Laptops", "SDA - COMSO", "240010.00.3001.AF.00", "5000-300-100", "", "9/25/26: Ordered.", "PO Form", "C-1", "Buyer"],
-    ["003-27", "8/1/26", "Requestor, Riley", "120.50", "", "", "", "", "", "Toner", "", "", "8050-300-300", "", "", "", "", ""],
+    [
+        "001-27",
+        "2026-07-02 00:00:00",
+        "Requestor, Riley",
+        "500",
+        "",
+        "500",
+        "0",
+        "Example Council",
+        "LB",
+        "Sponsorship",
+        "",
+        "",
+        "9000-600-500",
+        "2026-07-06 00:00:00",
+        "7/6/26: Invoice received.",
+        "With Payment",
+        "",
+        "Finance",
+    ],
+    [
+        "002-27",
+        "2026-07-06 00:00:00",
+        "Newperson, Alex",
+        "72528",
+        "PO-77",
+        "76232.95",
+        "3704.95",
+        "Framework",
+        "SB",
+        "16 Framework Laptops",
+        "SDA - COMSO",
+        "240010.00.3001.AF.00",
+        "5000-300-100",
+        "",
+        "9/25/26: Ordered.",
+        "PO Form",
+        "C-1",
+        "Buyer",
+    ],
+    [
+        "003-27",
+        "8/1/26",
+        "Requestor, Riley",
+        "120.50",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Toner",
+        "",
+        "",
+        "8050-300-300",
+        "",
+        "",
+        "",
+        "",
+        "",
+    ],
     ["003-27", "8/1/26", "Requestor, Riley", "1", "", "", "", "", "", "Dup", "", "", "", "", "", "", "", ""],
     ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
 ]
@@ -93,16 +164,27 @@ def test_web_pr_log_import_and_placeholder_email(client, db, users):
     csrf = csrf_of(client.get("/admin/import").text)
     buf = io.StringIO()
     csv.writer(buf).writerows([HEADER, *ROWS])
-    r = client.post("/admin/import/preview", data={"csrf_token": csrf, "kind": "pr_log", "close_completed": "on"},
-                    files={"file": ("PRLog.csv", buf.getvalue().encode(), "text/csv")})
+    r = client.post(
+        "/admin/import/preview",
+        data={"csrf_token": csrf, "kind": "pr_log", "close_completed": "on"},
+        files={"file": ("PRLog.csv", buf.getvalue().encode(), "text/csv")},
+    )
     assert r.status_code == 200 and "Apply these changes" in r.text
     token = re.search(r'name="token" value="([0-9a-f]+)"', r.text).group(1)
     client.post("/admin/import/apply", data={"csrf_token": csrf, "token": token})
     db.expire_all()
     assert len(db.scalars(select(PurchaseRequest)).all()) == 3
     ph = db.scalar(select(User).where(User.email.like("%@imported.invalid")))
-    client.post("/admin/users", data={"csrf_token": csrf, "id": ph.id, "display_name": ph.display_name,
-                                      "email": "alex.newperson@example.com", "is_active": "on"})
+    client.post(
+        "/admin/users",
+        data={
+            "csrf_token": csrf,
+            "id": ph.id,
+            "display_name": ph.display_name,
+            "email": "alex.newperson@example.com",
+            "is_active": "on",
+        },
+    )
     db.expire_all()
     assert db.get(User, ph.id).email == "alex.newperson@example.com"
     # Admin edit of an imported record isn't blocked by fields that didn't exist in the PR Log.
@@ -120,13 +202,40 @@ def pr_form_xlsx(db) -> bytes:
     ws = wb.active
     ws.title = "PR Request Form"
     ws["A1"] = "Procurement Requisition (PR)"
-    hdr = ["2. Item No.", "3.\nItem Description", "4. \nModel No./Mfg Part No.", "5.\nVendor/Subcontractor",
-           "6. \nDeliver To POC ", "7. \nDeliver To Address:", "8. \nTechnical POC", "9.\nIndirect Account Number",
-           "10. \nProject Number", "11.\nDirect Acount Number", "12. \nQty", "13. \nUnit Price", "14. \nLine Total"]
+    hdr = [
+        "2. Item No.",
+        "3.\nItem Description",
+        "4. \nModel No./Mfg Part No.",
+        "5.\nVendor/Subcontractor",
+        "6. \nDeliver To POC ",
+        "7. \nDeliver To Address:",
+        "8. \nTechnical POC",
+        "9.\nIndirect Account Number",
+        "10. \nProject Number",
+        "11.\nDirect Acount Number",
+        "12. \nQty",
+        "13. \nUnit Price",
+        "14. \nLine Total",
+    ]
     for i, h in enumerate(hdr):
         ws.cell(row=7, column=i + 1, value=h)
-    ws.append([1, "Adobe Pro License", "Adobe Pro", "Insight", "Riley Requestor", "CO Springs Facility (COS)",
-               "Riley Requestor", f"{acct.name} - {acct.number} (Remote)", None, None, 2, 31.15, 62.3])
+    ws.append(
+        [
+            1,
+            "Adobe Pro License",
+            "Adobe Pro",
+            "Insight",
+            "Riley Requestor",
+            "CO Springs Facility (COS)",
+            "Riley Requestor",
+            f"{acct.name} - {acct.number} (Remote)",
+            None,
+            None,
+            2,
+            31.15,
+            62.3,
+        ]
+    )
     ws.append([2, "USB-C dock", "", "Insight", "", "", "", "", None, None, 1, 120, 120])
     for i in range(3, 11):
         ws.append([i, 0])
@@ -145,7 +254,10 @@ def pr_form_xlsx(db) -> bytes:
 
 def test_draft_from_pr_form(db, users):
     req, notes = hi.draft_from_pr_form(db, pr_form_xlsx(db), "PR form.xlsx", users["requestor"])
-    assert req.status == RequestStatus.DRAFT and [li.description for li in req.lines] == ["Adobe Pro License", "USB-C dock"]
+    assert req.status == RequestStatus.DRAFT and [li.description for li in req.lines] == [
+        "Adobe Pro License",
+        "USB-C dock",
+    ]
     assert req.account.number == "7150-500-510" and req.cost_type.value == "indirect"
     assert req.location.name.startswith("CO Springs") and req.shipping == Decimal("9.50")
     assert req.special_instructions == "Licenses for two analysts."
@@ -155,8 +267,12 @@ def test_draft_from_pr_form(db, users):
 
 def test_pr_form_upload_web(client, db, users):
     csrf = login(client, users["requestor"])
-    r = client.post("/requests/import-form", data={"csrf_token": csrf},
-                    files={"file": ("PR form.xlsx", pr_form_xlsx(db), "application/octet-stream")}, follow_redirects=False)
+    r = client.post(
+        "/requests/import-form",
+        data={"csrf_token": csrf},
+        files={"file": ("PR form.xlsx", pr_form_xlsx(db), "application/octet-stream")},
+        follow_redirects=False,
+    )
     assert r.status_code == 303 and r.headers["location"].endswith("/edit")
     with pytest.raises(ImportFileError, match="PR Request Form"):
         wb = Workbook()
@@ -196,21 +312,32 @@ def _with_picture_and_hyperlink(xlsx: bytes) -> bytes:
         for item in src.infolist():
             data = src.read(item.filename)
             if item.filename == rels:  # the hyperlink's rels already exist: add the drawing to them
-                data = data.replace(b"</Relationships>", b'<Relationship Id="rIdPic" Type="http://schemas.'
-                                    b'openxmlformats.org/officeDocument/2006/relationships/drawing" '
-                                    b'Target="../drawings/drawing1.xml"/></Relationships>')
+                data = data.replace(
+                    b"</Relationships>",
+                    b'<Relationship Id="rIdPic" Type="http://schemas.'
+                    b'openxmlformats.org/officeDocument/2006/relationships/drawing" '
+                    b'Target="../drawings/drawing1.xml"/></Relationships>',
+                )
             z.writestr(item, data)
-        z.writestr("xl/drawings/drawing1.xml", (
-            '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
-            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
-            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            '<xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row>'
-            '<xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="1" cy="1"/><xdr:pic><xdr:blipFill>'
-            '<a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>'))
-        z.writestr("xl/drawings/_rels/drawing1.xml.rels", (
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
-            'image" Target="../media/image1.png"/></Relationships>'))
+        z.writestr(
+            "xl/drawings/drawing1.xml",
+            (
+                '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+                'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                "<xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row>"
+                '<xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="1" cy="1"/><xdr:pic><xdr:blipFill>'
+                '<a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>'
+            ),
+        )
+        z.writestr(
+            "xl/drawings/_rels/drawing1.xml.rels",
+            (
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+                'image" Target="../media/image1.png"/></Relationships>'
+            ),
+        )
         z.writestr("xl/media/image1.png", PNG)
     return out.getvalue()
 

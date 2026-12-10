@@ -65,7 +65,9 @@ def test_requestor_chooses_who_in_each_group(db, users):
 
 def test_choice_must_be_an_eligible_member(db, users):
     req = make_request(db, users["requestor"], CostType.INDIRECT)
-    hr_pos = next(i for i, (s, _o) in enumerate(wf.chain_preview(db, req)) if s.group and s.group.name == "HR / Executive")
+    hr_pos = next(
+        i for i, (s, _o) in enumerate(wf.chain_preview(db, req)) if s.group and s.group.name == "HR / Executive"
+    )
     with pytest.raises(wf.WorkflowError, match="Choose someone"):
         wf.submit(db, req, users["requestor"], {hr_pos: users["buyer"].id})
     with pytest.raises(wf.WorkflowError, match="Choose someone"):
@@ -150,18 +152,23 @@ def test_vendor_vetting_documents_and_sam_expiry(db, users):
 # ------------------------------------------------------------------ steps 9-12
 
 
-@pytest.mark.parametrize(("ct", "amount", "comp", "needed"), [
-    (CostType.DIRECT, "5000.00", CompetitionType.COMPETED, True),
-    (CostType.DIRECT, "4999.99", CompetitionType.COMPETED, False),
-    (CostType.INDIRECT, "9999.99", CompetitionType.COMPETED, False),
-    (CostType.INDIRECT, "10000.00", CompetitionType.COMPETED, True),
-    (CostType.DIRECT, "50000.00", CompetitionType.SOLE_SOURCE, False),
-    (CostType.DIRECT, "50000.00", CompetitionType.EXISTING_AGREEMENT, False),
-])
+@pytest.mark.parametrize(
+    ("ct", "amount", "comp", "needed"),
+    [
+        (CostType.DIRECT, "5000.00", CompetitionType.COMPETED, True),
+        (CostType.DIRECT, "4999.99", CompetitionType.COMPETED, False),
+        (CostType.INDIRECT, "9999.99", CompetitionType.COMPETED, False),
+        (CostType.INDIRECT, "10000.00", CompetitionType.COMPETED, True),
+        (CostType.DIRECT, "50000.00", CompetitionType.SOLE_SOURCE, False),
+        (CostType.DIRECT, "50000.00", CompetitionType.EXISTING_AGREEMENT, False),
+    ],
+)
 def test_rfq_thresholds(db, users, ct, amount, comp, needed):
     req = make_request(db, users["requestor"], ct, amount=amount)
     req.competition_type = comp
-    req.sole_source_justification = "Only this vendor makes the part we need." if comp == CompetitionType.SOLE_SOURCE else ""
+    req.sole_source_justification = (
+        "Only this vendor makes the part we need." if comp == CompetitionType.SOLE_SOURCE else ""
+    )
     assert pu.rfq_required(db, req) is needed
 
 
@@ -189,8 +196,13 @@ def test_rfq_quotes_and_technical_lead_selection(db, users):
 
 
 def test_po_review_by_procurement_management_then_executed(db, users):
-    req = approved(db, users, amount="12000.00", competition_type=CompetitionType.SOLE_SOURCE,
-                   sole_source_justification="Only Framework parts fit the existing fleet of laptops.")
+    req = approved(
+        db,
+        users,
+        amount="12000.00",
+        competition_type=CompetitionType.SOLE_SOURCE,
+        sole_source_justification="Only Framework parts fit the existing fleet of laptops.",
+    )
     pu.accept(db, req, users["buyer"])
     assert pu.po_required(db, req) and not pu.rfq_required(db, req)
     pu.assign_po_number(db, req, users["buyer"])
@@ -262,10 +274,58 @@ def test_pr_log_with_yearly_sheets_imports_all_and_sets_po_counter(db, users):
     wb = Workbook()
     wb.remove(wb.active)
     wb.create_sheet("Instructions").append(["How to use this log"])
-    for fy, rows in (("FY26", [["010-26", "7/10/25", "Lee, Jordan", 300, "2026-004", 300, 0, "Amazon", "LB",
-                                "Cables", None, None, "7150-300-300", "7/20/25", "Done", "Online", "", "Pritt"]]),
-                     ("FY27", [["003-27", "7/8/26", "Patel, Sam", 15000, "2027-012", 15000, 0, "CDW", "SB; WOSB",
-                                "Switches", None, None, "7150-300-300", "", "Ordered", "PO Form", "", "Pritt"]])):
+    for fy, rows in (
+        (
+            "FY26",
+            [
+                [
+                    "010-26",
+                    "7/10/25",
+                    "Lee, Jordan",
+                    300,
+                    "2026-004",
+                    300,
+                    0,
+                    "Amazon",
+                    "LB",
+                    "Cables",
+                    None,
+                    None,
+                    "7150-300-300",
+                    "7/20/25",
+                    "Done",
+                    "Online",
+                    "",
+                    "Pritt",
+                ]
+            ],
+        ),
+        (
+            "FY27",
+            [
+                [
+                    "003-27",
+                    "7/8/26",
+                    "Patel, Sam",
+                    15000,
+                    "2027-012",
+                    15000,
+                    0,
+                    "CDW",
+                    "SB; WOSB",
+                    "Switches",
+                    None,
+                    None,
+                    "7150-300-300",
+                    "",
+                    "Ordered",
+                    "PO Form",
+                    "",
+                    "Pritt",
+                ]
+            ],
+        ),
+    ):
         ws = wb.create_sheet(fy)
         ws.append(["STEPHENSON STELLAR CORPORATION"])
         ws.append(PR_LOG_HEADERS)
@@ -296,9 +356,18 @@ def test_small_business_total_counts_combined_codes(db, users):
 
 def test_procedure_settings_page(client, db, users):
     csrf = login(client, users["buyer"])
-    r = client.post("/admin/routing/procedure", data={
-        "csrf_token": csrf, "procurement_mailbox": "pr@stephensonstellar.org", "rfq_direct_threshold": "5,000",
-        "rfq_indirect_threshold": "10000", "po_threshold": "10000", "po_review_group_id": ""}, follow_redirects=False)
+    r = client.post(
+        "/admin/routing/procedure",
+        data={
+            "csrf_token": csrf,
+            "procurement_mailbox": "pr@stephensonstellar.org",
+            "rfq_direct_threshold": "5,000",
+            "rfq_indirect_threshold": "10000",
+            "po_threshold": "10000",
+            "po_review_group_id": "",
+        },
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     db.expire_all()
     s = wf.get_app_settings(db)

@@ -52,9 +52,7 @@ class Settings(BaseSettings):
     # Uploaded artifacts (quotes, invoices, screenshots).
     upload_dir: Path = Path("./uploads")
     upload_max_bytes: int = 25 * 1024 * 1024
-    upload_allowed_extensions: str = (
-        ".pdf,.png,.jpg,.jpeg,.gif,.webp,.docx,.xlsx,.xls,.doc,.csv,.txt,.msg,.eml,.zip"
-    )
+    upload_allowed_extensions: str = ".pdf,.png,.jpg,.jpeg,.gif,.webp,.docx,.xlsx,.xls,.doc,.csv,.txt,.msg,.eml,.zip"
 
     # Email notifications (queued in the outbox table, sent by `python -m app.cli send-mail`).
     mail_backend: Literal["smtp", "log"] = "log"
@@ -102,19 +100,25 @@ class Settings(BaseSettings):
             if self.auth_mode != "oidc":
                 problems.append("PT_AUTH_MODE must be 'oidc' in staging (dev login is unauthenticated)")
             if len(self.session_secret) < 32:
-                problems.append("PT_SESSION_SECRET must be at least 32 characters (the container entrypoint "
-                                "generates one when it is unset)")
+                problems.append(
+                    "PT_SESSION_SECRET must be at least 32 characters (the container entrypoint "
+                    "generates one when it is unset)"
+                )
             if problems:
                 raise ValueError("Refusing to start: " + "; ".join(problems))
             if not self.oidc_configured and not self.local_auth:
-                log.warning("No sign-in method is configured: set PT_LOCAL_AUTH=true (with PT_LOCAL_ADMIN_EMAIL and "
-                            "PT_LOCAL_ADMIN_PASSWORD) and/or the Entra settings (PT_OIDC_AUTHORITY, PT_OIDC_CLIENT_ID, "
-                            "PT_OIDC_CLIENT_SECRET). The app runs, but nobody can sign in.")
+                log.warning(
+                    "No sign-in method is configured: set PT_LOCAL_AUTH=true (with PT_LOCAL_ADMIN_EMAIL and "
+                    "PT_LOCAL_ADMIN_PASSWORD) and/or the Entra settings (PT_OIDC_AUTHORITY, PT_OIDC_CLIENT_ID, "
+                    "PT_OIDC_CLIENT_SECRET). The app runs, but nobody can sign in."
+                )
             elif not self.oidc_configured:
                 log.info("Entra sign-in is not configured; local accounts only.")
             if not self.base_url.startswith("https://"):
-                log.warning("PT_BASE_URL is not set to this deployment's https:// URL; sign-in redirects and "
-                            "links in emails will be wrong until it is.")
+                log.warning(
+                    "PT_BASE_URL is not set to this deployment's https:// URL; sign-in redirects and "
+                    "links in emails will be wrong until it is."
+                )
         if self.env == "production":
             problems = []
             if self.auth_mode != "oidc":

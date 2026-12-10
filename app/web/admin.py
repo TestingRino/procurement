@@ -68,7 +68,9 @@ csrf = [Depends(verify_csrf)]
 def admin_context(db: Session) -> dict[str, Any]:
     return {
         "all_users": db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.display_name)).all(),
-        "all_groups": db.scalars(select(ApprovalGroup).where(ApprovalGroup.is_active.is_(True)).order_by(ApprovalGroup.name)).all(),
+        "all_groups": db.scalars(
+            select(ApprovalGroup).where(ApprovalGroup.is_active.is_(True)).order_by(ApprovalGroup.name)
+        ).all(),
         "status_moves": wf.ADMIN_STATUS_MOVES,
         "open_states": wf.OPEN_STEP_STATES,
         "max_approvers": MAX_APPROVERS,
@@ -80,8 +82,11 @@ def purchasing_context(db: Session) -> dict[str, Any]:
         "vendors": db.scalars(select(Vendor).where(Vendor.is_active.is_(True)).order_by(Vendor.name)).all(),
         "payment_methods": list(PaymentMethod),
         "invoice_statuses": list(InvoiceStatus),
-        "buyers": [u for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.display_name)).all()
-                   if u.is_admin],
+        "buyers": [
+            u
+            for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.display_name)).all()
+            if u.is_admin
+        ],
     }
 
 
@@ -128,12 +133,20 @@ def _do(request: Request, db: Session, req: PurchaseRequest, fn, ok: str):  # ty
 
 @router.get("")
 def dashboard(  # type: ignore[no-untyped-def]
-    request: Request, status: str = "", cost_type: str = "", project_id: str = "", q: str = "", page: str = "",
-    user: User = Depends(admin_user), db: Session = Depends(get_db),
+    request: Request,
+    status: str = "",
+    cost_type: str = "",
+    project_id: str = "",
+    q: str = "",
+    page: str = "",
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
 ):
     query = select(PurchaseRequest).where(PurchaseRequest.status != RequestStatus.DRAFT)
     if status == "open":
-        query = query.where(PurchaseRequest.status.in_([RequestStatus.IN_APPROVAL, RequestStatus.APPROVED, RequestStatus.ORDERED]))
+        query = query.where(
+            PurchaseRequest.status.in_([RequestStatus.IN_APPROVAL, RequestStatus.APPROVED, RequestStatus.ORDERED])
+        )
     elif status in RequestStatus.__members__.values():
         query = query.where(PurchaseRequest.status == RequestStatus(status))
     if cost_type in ("direct", "indirect"):
@@ -143,23 +156,39 @@ def dashboard(  # type: ignore[no-untyped-def]
     if q:
         like = f"%{q}%"
         query = query.join(User, PurchaseRequest.requestor_id == User.id).where(
-            or_(PurchaseRequest.pr_number.ilike(like), PurchaseRequest.title.ilike(like),
-                PurchaseRequest.vendor.ilike(like), PurchaseRequest.po_number.ilike(like),
-                User.display_name.ilike(like))
+            or_(
+                PurchaseRequest.pr_number.ilike(like),
+                PurchaseRequest.title.ilike(like),
+                PurchaseRequest.vendor.ilike(like),
+                PurchaseRequest.po_number.ilike(like),
+                User.display_name.ilike(like),
+            )
         )
     total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
-    pager = make_pager(total, opt_int(page), {"status": status, "cost_type": cost_type, "project_id": project_id, "q": q})
-    rows = db.scalars(query.order_by(PurchaseRequest.id.desc()).options(*list_loading())
-                      .offset(pager["offset"]).limit(PAGE_SIZE)).all()
+    pager = make_pager(
+        total, opt_int(page), {"status": status, "cost_type": cost_type, "project_id": project_id, "q": q}
+    )
+    rows = db.scalars(
+        query.order_by(PurchaseRequest.id.desc()).options(*list_loading()).offset(pager["offset"]).limit(PAGE_SIZE)
+    ).all()
     needs_routing = db.scalars(
-        select(ApprovalStep).join(PurchaseRequest)
-        .where(PurchaseRequest.status == RequestStatus.IN_APPROVAL,
-               ApprovalStep.round == PurchaseRequest.approval_round,
-               ApprovalStep.state == StepState.UNASSIGNED)
+        select(ApprovalStep)
+        .join(PurchaseRequest)
+        .where(
+            PurchaseRequest.status == RequestStatus.IN_APPROVAL,
+            ApprovalStep.round == PurchaseRequest.approval_round,
+            ApprovalStep.state == StepState.UNASSIGNED,
+        )
     ).all()
     counts = dict(db.execute(select(PurchaseRequest.status, func.count()).group_by(PurchaseRequest.status)).all())
     return render(
-        request, "admin/dashboard.html", user=user, rows=rows, needs_routing=needs_routing, counts=counts, pager=pager,
+        request,
+        "admin/dashboard.html",
+        user=user,
+        rows=rows,
+        needs_routing=needs_routing,
+        counts=counts,
+        pager=pager,
         f={"status": status, "cost_type": cost_type, "project_id": project_id, "q": q},
         projects=db.scalars(select(Project).order_by(Project.name)).all(),
         config_problems=wf.validate_rules(db),
@@ -175,8 +204,16 @@ def edit_form(req_id: int, request: Request, user: User = Depends(admin_user), d
     if req.is_party(user):
         flash(request, "This is your own request; another admin must edit it (separation of duties).", "error")
         return redirect(f"/requests/{req_id}")
-    return render(request, "admin/request_edit.html", user=user, req=req, errors=[],
-                  **reference_choices(db), **admin_context(db), **purchasing_context(db))
+    return render(
+        request,
+        "admin/request_edit.html",
+        user=user,
+        req=req,
+        errors=[],
+        **reference_choices(db),
+        **admin_context(db),
+        **purchasing_context(db),
+    )
 
 
 @router.post("/requests/{req_id}/edit", dependencies=csrf)
@@ -214,7 +251,9 @@ async def edit(req_id: int, request: Request, user: User = Depends(admin_user), 
         errors.append("The buyer can't be the requestor.")
     pr_number = str(form.get("pr_number", "")).strip()[:20]
     if pr_number != (req.pr_number or ""):
-        if pr_number and db.scalar(select(PurchaseRequest).where(PurchaseRequest.pr_number == pr_number, PurchaseRequest.id != req.id)):
+        if pr_number and db.scalar(
+            select(PurchaseRequest).where(PurchaseRequest.pr_number == pr_number, PurchaseRequest.id != req.id)
+        ):
             errors.append(f"PR number {pr_number} is already used.")
         req.pr_number = pr_number or None
     reason = str(form.get("reason", "")).strip()
@@ -224,14 +263,30 @@ async def edit(req_id: int, request: Request, user: User = Depends(admin_user), 
         # Imported history predates the new required fields, so don't block edits on them.
         errors.extend(p for p in wf.validate_for_submit(db, req, check_dates=False) if "Remote delivery" not in p)
     if errors:
-        resp = render(request, "admin/request_edit.html", 422, user=user, req=req, errors=errors,
-                      **reference_choices(db), **admin_context(db), **purchasing_context(db))
+        resp = render(
+            request,
+            "admin/request_edit.html",
+            422,
+            user=user,
+            req=req,
+            errors=errors,
+            **reference_choices(db),
+            **admin_context(db),
+            **purchasing_context(db),
+        )
         db.rollback()
         return resp
     after = _snapshot(req)
     changes = {k: [before[k], after[k]] for k in after if before.get(k) != after[k]}
-    wf.audit(db, req, user, "admin_edit", f"Edited by admin: {', '.join(changes) or 'no field changes'}",
-             reason=reason, changes=changes)
+    wf.audit(
+        db,
+        req,
+        user,
+        "admin_edit",
+        f"Edited by admin: {', '.join(changes) or 'no field changes'}",
+        reason=reason,
+        changes=changes,
+    )
     try:
         wf.after_admin_edit(db, req, user, old_amount)
     except wf.WorkflowError as e:
@@ -245,24 +300,37 @@ async def edit(req_id: int, request: Request, user: User = Depends(admin_user), 
 
 def _snapshot(req: PurchaseRequest) -> dict[str, Any]:
     return {
-        "pr_number": req.pr_number, "title": req.title, "cost_type": req.cost_type.value,
+        "pr_number": req.pr_number,
+        "title": req.title,
+        "cost_type": req.cost_type.value,
         "project": req.project.label if req.project else None,
         "account": req.account.label if req.account else None,
         "location": req.location.name if req.location else None,
-        "deliver_to_poc": req.deliver_to_poc, "technical_poc": req.technical_poc,
-        "special_instructions": req.special_instructions, "shipping": str(req.shipping),
-        "sales_tax": str(req.sales_tax), "total": str(req.total),
+        "deliver_to_poc": req.deliver_to_poc,
+        "technical_poc": req.technical_poc,
+        "special_instructions": req.special_instructions,
+        "shipping": str(req.shipping),
+        "sales_tax": str(req.sales_tax),
+        "total": str(req.total),
         "lines": [f"{li.description} x{li.quantity} @ {li.unit_price}" for li in req.lines],
-        "po_number": req.po_number, "vendor": req.vendor, "business_size": req.business_size,
+        "po_number": req.po_number,
+        "vendor": req.vendor,
+        "business_size": req.business_size,
         "final_order_amount": str(req.final_order_amount) if req.final_order_amount is not None else None,
-        "order_method": req.order_method, "confirmation_number": req.confirmation_number,
-        "received_dates": req.received_dates, "buyer": req.buyer.display_name if req.buyer else None,
-        "need_by_date": str(req.need_by_date), "category": req.category.name if req.category else None,
+        "order_method": req.order_method,
+        "confirmation_number": req.confirmation_number,
+        "received_dates": req.received_dates,
+        "buyer": req.buyer.display_name if req.buyer else None,
+        "need_by_date": str(req.need_by_date),
+        "category": req.category.name if req.category else None,
         "competition_type": req.competition_type.value if req.competition_type else None,
-        "quotes_received": req.quotes_received, "sole_source_justification": req.sole_source_justification,
+        "quotes_received": req.quotes_received,
+        "sole_source_justification": req.sole_source_justification,
         "payment_method": req.payment_method.value if req.payment_method else None,
-        "price_reasonableness": req.price_reasonableness, "prime_contract": req.prime_contract,
-        "dpas_rating": req.dpas_rating, "flowdown_clauses": req.flowdown_clauses,
+        "price_reasonableness": req.price_reasonableness,
+        "prime_contract": req.prime_contract,
+        "dpas_rating": req.dpas_rating,
+        "flowdown_clauses": req.flowdown_clauses,
         "flowdowns_confirmed": req.flowdowns_confirmed,
         "lines_uom": [li.unit_of_measure for li in req.lines],
     }
@@ -272,8 +340,15 @@ def _snapshot(req: PurchaseRequest) -> dict[str, Any]:
 
 
 @router.post("/requests/{req_id}/steps/{step_id}/reassign", dependencies=csrf)
-def reassign(req_id: int, step_id: int, request: Request, assignee: str = Form(""), reason: str = Form(""),  # type: ignore[no-untyped-def]
-             user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def reassign(
+    req_id: int,
+    step_id: int,
+    request: Request,
+    assignee: str = Form(""),
+    reason: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     step = _step(db, req, step_id)
     u, g = _assignee(db, assignee)
@@ -281,51 +356,98 @@ def reassign(req_id: int, step_id: int, request: Request, assignee: str = Form("
 
 
 @router.post("/requests/{req_id}/steps/{step_id}/skip", dependencies=csrf)
-def skip(req_id: int, step_id: int, request: Request, reason: str = Form(""),  # type: ignore[no-untyped-def]
-         user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def skip(
+    req_id: int,
+    step_id: int,
+    request: Request,
+    reason: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     step = _step(db, req, step_id)
     return _do(request, db, req, lambda: wf.skip_step(db, req, step, user, reason), "Step skipped.")
 
 
 @router.post("/requests/{req_id}/steps/{step_id}/remove", dependencies=csrf)
-def remove(req_id: int, step_id: int, request: Request, reason: str = Form(""),  # type: ignore[no-untyped-def]
-           user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def remove(
+    req_id: int,
+    step_id: int,
+    request: Request,
+    reason: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     step = _step(db, req, step_id)
     return _do(request, db, req, lambda: wf.remove_step(db, req, step, user, reason), "Step removed.")
 
 
 @router.post("/requests/{req_id}/steps/add", dependencies=csrf)
-def add(req_id: int, request: Request, label: str = Form(""), assignee: str = Form(""), reason: str = Form(""),  # type: ignore[no-untyped-def]
-        user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def add(
+    req_id: int,
+    request: Request,
+    label: str = Form(""),
+    assignee: str = Form(""),
+    reason: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     u, g = _assignee(db, assignee)
     return _do(request, db, req, lambda: wf.add_step(db, req, user, label, u, g, reason), "Step added.")
 
 
 @router.post("/requests/{req_id}/restart", dependencies=csrf)
-def restart(req_id: int, request: Request, reason: str = Form(""),  # type: ignore[no-untyped-def]
-            user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def restart(
+    req_id: int,
+    request: Request,
+    reason: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
-    return _do(request, db, req, lambda: wf.restart_approvals(db, req, user, reason), "Approvals restarted from the routing rules.")
+    return _do(
+        request,
+        db,
+        req,
+        lambda: wf.restart_approvals(db, req, user, reason),
+        "Approvals restarted from the routing rules.",
+    )
 
 
 @router.post("/requests/{req_id}/status", dependencies=csrf)
-def status(req_id: int, request: Request, new_status: str = Form(...), reason: str = Form(""),  # type: ignore[no-untyped-def]
-           override: str = Form(""), user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def status(
+    req_id: int,
+    request: Request,
+    new_status: str = Form(...),
+    reason: str = Form(""),  # type: ignore[no-untyped-def]
+    override: str = Form(""),
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     try:
         new = RequestStatus(new_status)
     except ValueError:
         raise HTTPException(status_code=400) from None
-    return _do(request, db, req, lambda: wf.set_status(db, req, user, new, reason, override=override == "on"),
-               f"Status set to {new.value}.")
+    return _do(
+        request,
+        db,
+        req,
+        lambda: wf.set_status(db, req, user, new, reason, override=override == "on"),
+        f"Status set to {new.value}.",
+    )
 
 
 @router.post("/requests/{req_id}/buyer", dependencies=csrf)
-def set_buyer(req_id: int, request: Request, buyer_id: str = Form(""),  # type: ignore[no-untyped-def]
-              user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def set_buyer(
+    req_id: int,
+    request: Request,
+    buyer_id: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     buyer = user if buyer_id == "me" else (db.get(User, opt_int(buyer_id) or 0) if opt_int(buyer_id) else None)
     _do(request, db, req, lambda: purchasing.assign_buyer(db, req, user, buyer), "Buyer updated.")
@@ -349,24 +471,45 @@ def _step_done(request: Request, db: Session, req: PurchaseRequest, fn, ok: str)
 
 
 @router.post("/requests/{req_id}/accept", dependencies=csrf)
-def accept(req_id: int, request: Request, pr_number: str = Form(""), user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
-           db: Session = Depends(get_db)):
+def accept(
+    req_id: int,
+    request: Request,
+    pr_number: str = Form(""),
+    user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
-    return _step_done(request, db, req, lambda: purchasing.accept(db, req, user, pr_number),
-                      "Accepted. The PR number is assigned and the requestor has been told.")
+    return _step_done(
+        request,
+        db,
+        req,
+        lambda: purchasing.accept(db, req, user, pr_number),
+        "Accepted. The PR number is assigned and the requestor has been told.",
+    )
 
 
 @router.post("/requests/{req_id}/procurement-return", dependencies=csrf)
-def procurement_return(req_id: int, request: Request, comment: str = Form(""), user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
-                       db: Session = Depends(get_db)):
+def procurement_return(
+    req_id: int,
+    request: Request,
+    comment: str = Form(""),
+    user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
-    return _step_done(request, db, req, lambda: purchasing.return_to_requestor(db, req, user, comment),
-                      "Returned to the requestor.")
+    return _step_done(
+        request, db, req, lambda: purchasing.return_to_requestor(db, req, user, comment), "Returned to the requestor."
+    )
 
 
 @router.post("/requests/{req_id}/vendor", dependencies=csrf)
-def set_vendor(req_id: int, request: Request, vendor_id: str = Form(""), user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
-               db: Session = Depends(get_db)):
+def set_vendor(
+    req_id: int,
+    request: Request,
+    vendor_id: str = Form(""),
+    user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
 
     def go() -> None:
@@ -376,6 +519,7 @@ def set_vendor(req_id: int, request: Request, vendor_id: str = Form(""), user: U
             raise wf.WorkflowError("Choose a vendor (add new ones under Vendors first).")
         req.vendor_record = v
         wf.audit(db, req, user, "vendor_set", f"Vendor set to {v.name}")
+
     return _step_done(request, db, req, go, "Vendor set.")
 
 
@@ -386,8 +530,14 @@ def rfq_number(req_id: int, request: Request, user: User = Depends(admin_user), 
 
 
 @router.post("/requests/{req_id}/rfq", dependencies=csrf)
-def rfq_dates(req_id: int, request: Request, issued: str = Form(""), due: str = Form(""),  # type: ignore[no-untyped-def]
-              user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def rfq_dates(
+    req_id: int,
+    request: Request,
+    issued: str = Form(""),
+    due: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     errors: list[str] = []
     i, d = parse_date(issued, "RFQ sent", errors), parse_date(due, "Quotes due", errors)
@@ -398,9 +548,16 @@ def rfq_dates(req_id: int, request: Request, issued: str = Form(""), due: str = 
 
 
 @router.post("/requests/{req_id}/quotes", dependencies=csrf)
-def add_quote(req_id: int, request: Request, vendor_name: str = Form(""), amount: str = Form(""),  # type: ignore[no-untyped-def]
-              received_on: str = Form(""), notes: str = Form(""), user: User = Depends(admin_user),
-              db: Session = Depends(get_db)):
+def add_quote(
+    req_id: int,
+    request: Request,
+    vendor_name: str = Form(""),
+    amount: str = Form(""),  # type: ignore[no-untyped-def]
+    received_on: str = Form(""),
+    notes: str = Form(""),
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     errors: list[str] = []
     amt = parse_money(amount, "Quote amount", errors)
@@ -408,21 +565,38 @@ def add_quote(req_id: int, request: Request, vendor_name: str = Form(""), amount
     if errors or amt is None:
         flash(request, " ".join(errors) or "Enter the quote amount.", "error")
         return redirect(f"/requests/{req.id}#procurement")
-    return _step_done(request, db, req, lambda: purchasing.add_quote(db, req, user, vendor_name, amt, on, notes),
-                      "Quote added to the summary.")
+    return _step_done(
+        request,
+        db,
+        req,
+        lambda: purchasing.add_quote(db, req, user, vendor_name, amt, on, notes),
+        "Quote added to the summary.",
+    )
 
 
 @router.post("/requests/{req_id}/quotes/select", dependencies=csrf)
-def select_quote(req_id: int, request: Request, quote_id: str = Form(""), confirmed_by: str = Form(""),  # type: ignore[no-untyped-def]
-                 confirmed_on: str = Form(""), user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def select_quote(
+    req_id: int,
+    request: Request,
+    quote_id: str = Form(""),
+    confirmed_by: str = Form(""),  # type: ignore[no-untyped-def]
+    confirmed_on: str = Form(""),
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     errors: list[str] = []
     on = parse_date(confirmed_on, "Confirmed on", errors)
     if errors:
         flash(request, " ".join(errors), "error")
         return redirect(f"/requests/{req.id}#procurement")
-    return _step_done(request, db, req, lambda: purchasing.select_quote(
-        db, req, user, opt_int(quote_id) or 0, confirmed_by, on), "Selected bidder recorded.")
+    return _step_done(
+        request,
+        db,
+        req,
+        lambda: purchasing.select_quote(db, req, user, opt_int(quote_id) or 0, confirmed_by, on),
+        "Selected bidder recorded.",
+    )
 
 
 @router.post("/requests/{req_id}/po-number", dependencies=csrf)
@@ -434,35 +608,60 @@ def po_number(req_id: int, request: Request, user: User = Depends(admin_user), d
 @router.post("/requests/{req_id}/po-review", dependencies=csrf)
 def po_review(req_id: int, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
     req = _req(db, req_id, lock=True)
-    return _step_done(request, db, req, lambda: purchasing.submit_po_for_review(db, req, user),
-                      "Draft PO sent to Procurement Management for review.")
+    return _step_done(
+        request,
+        db,
+        req,
+        lambda: purchasing.submit_po_for_review(db, req, user),
+        "Draft PO sent to Procurement Management for review.",
+    )
 
 
 @router.post("/requests/{req_id}/po-decision", dependencies=csrf)
-def po_decision(req_id: int, request: Request, decision: str = Form(""), comment: str = Form(""),  # type: ignore[no-untyped-def]
-                user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def po_decision(
+    req_id: int,
+    request: Request,
+    decision: str = Form(""),
+    comment: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
-    return _step_done(request, db, req, lambda: purchasing.review_po(db, req, user, decision, comment),
-                      "PO review recorded.")
+    return _step_done(
+        request, db, req, lambda: purchasing.review_po(db, req, user, decision, comment), "PO review recorded."
+    )
 
 
 @router.post("/requests/{req_id}/po-executed", dependencies=csrf)
-def po_executed(req_id: int, request: Request, executed_on: str = Form(""), user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
-                db: Session = Depends(get_db)):
+def po_executed(
+    req_id: int,
+    request: Request,
+    executed_on: str = Form(""),
+    user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     errors: list[str] = []
     on = parse_date(executed_on, "Executed on", errors) or wf.today()
     if errors:
         flash(request, " ".join(errors), "error")
         return redirect(f"/requests/{req.id}#procurement")
-    return _step_done(request, db, req, lambda: purchasing.record_po_executed(db, req, user, on),
-                      "PO execution date recorded.")
+    return _step_done(
+        request, db, req, lambda: purchasing.record_po_executed(db, req, user, on), "PO execution date recorded."
+    )
 
 
 @router.post("/requests/{req_id}/invoices", dependencies=csrf)
-def add_invoice(req_id: int, request: Request, invoice_number: str = Form(""), invoice_date: str = Form(""),  # type: ignore[no-untyped-def]
-                amount: str = Form(""), note: str = Form(""),
-                user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def add_invoice(
+    req_id: int,
+    request: Request,
+    invoice_number: str = Form(""),
+    invoice_date: str = Form(""),  # type: ignore[no-untyped-def]
+    amount: str = Form(""),
+    note: str = Form(""),
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     errors: list[str] = []
     amt = parse_qty(amount, "Amount", errors)
@@ -470,14 +669,28 @@ def add_invoice(req_id: int, request: Request, invoice_number: str = Form(""), i
     if errors or amt is None or d is None:
         flash(request, " ".join(errors) or "Enter the invoice date and amount.", "error")
         return redirect(f"/requests/{req_id}#invoices")
-    _do(request, db, req, lambda: purchasing.add_invoice(db, req, user, invoice_number, d, amt, note), "Invoice recorded.")
+    _do(
+        request,
+        db,
+        req,
+        lambda: purchasing.add_invoice(db, req, user, invoice_number, d, amt, note),
+        "Invoice recorded.",
+    )
     return redirect(f"/requests/{req_id}#invoices")
 
 
 @router.post("/requests/{req_id}/invoices/{inv_id}/status", dependencies=csrf)
-def invoice_status(req_id: int, inv_id: int, request: Request, status: str = Form(...), paid_on: str = Form(""),  # type: ignore[no-untyped-def]
-                   reference: str = Form(""), note: str = Form(""),
-                   user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def invoice_status(
+    req_id: int,
+    inv_id: int,
+    request: Request,
+    status: str = Form(...),
+    paid_on: str = Form(""),  # type: ignore[no-untyped-def]
+    reference: str = Form(""),
+    note: str = Form(""),
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     req = _req(db, req_id, lock=True)
     inv = db.get(Invoice, inv_id)
     if inv is None or inv.request_id != req.id:
@@ -491,8 +704,13 @@ def invoice_status(req_id: int, inv_id: int, request: Request, status: str = For
     if errors:
         flash(request, " ".join(errors), "error")
         return redirect(f"/requests/{req_id}#invoices")
-    _do(request, db, req, lambda: purchasing.set_invoice_status(db, req, inv, user, st, d, reference, note),
-        f"Invoice {inv.invoice_number} marked {st.value}.")
+    _do(
+        request,
+        db,
+        req,
+        lambda: purchasing.set_invoice_status(db, req, inv, user, st, d, reference, note),
+        f"Invoice {inv.invoice_number} marked {st.value}.",
+    )
     return redirect(f"/requests/{req_id}#invoices")
 
 
@@ -502,7 +720,9 @@ def invoice_status(req_id: int, inv_id: int, request: Request, status: str = For
 @router.get("/reference")
 def reference(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
     return render(
-        request, "admin/reference.html", user=user,
+        request,
+        "admin/reference.html",
+        user=user,
         projects=db.scalars(select(Project).order_by(Project.is_active.desc(), Project.name)).all(),
         accounts=db.scalars(select(Account).order_by(Account.cost_type, Account.is_active.desc(), Account.name)).all(),
         locations=db.scalars(select(Location).order_by(Location.name)).all(),
@@ -530,8 +750,16 @@ async def save_project(request: Request, user: User = Depends(admin_user), db: S
     if not pid:
         db.add(p)
     db.flush()
-    wf.audit(db, None, user, "project_saved", f"Project {p.label} saved",
-             project_lead_id=p.project_lead_id, program_lead_id=p.program_lead_id, active=p.is_active)
+    wf.audit(
+        db,
+        None,
+        user,
+        "project_saved",
+        f"Project {p.label} saved",
+        project_lead_id=p.project_lead_id,
+        program_lead_id=p.program_lead_id,
+        active=p.is_active,
+    )
     db.commit()
     flash(request, f"Saved project {p.label}. New requests route to its current leads.", "success")
     return redirect("/admin/reference#projects")
@@ -591,10 +819,22 @@ async def save_location(request: Request, user: User = Depends(admin_user), db: 
 def routing(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
     rules = db.scalars(select(RouteRule).order_by(RouteRule.cost_type, RouteRule.sequence)).all()
     groups = db.scalars(select(ApprovalGroup).order_by(ApprovalGroup.name)).all()
-    categories = db.scalars(select(PurchaseCategory).order_by(PurchaseCategory.is_active.desc(), PurchaseCategory.name)).all()
-    return render(request, "admin/routing.html", user=user, rules=rules, groups=groups, categories=categories,
-                  settings=wf.get_app_settings(db), kinds=list(RouteKind),
-                  problems=wf.validate_rules(db), po_warning=wf.po_review_warning(db), **admin_context(db))
+    categories = db.scalars(
+        select(PurchaseCategory).order_by(PurchaseCategory.is_active.desc(), PurchaseCategory.name)
+    ).all()
+    return render(
+        request,
+        "admin/routing.html",
+        user=user,
+        rules=rules,
+        groups=groups,
+        categories=categories,
+        settings=wf.get_app_settings(db),
+        kinds=list(RouteKind),
+        problems=wf.validate_rules(db),
+        po_warning=wf.po_review_warning(db),
+        **admin_context(db),
+    )
 
 
 @router.post("/routing/rules", dependencies=csrf)
@@ -611,7 +851,12 @@ async def save_rules(request: Request, user: User = Depends(admin_user), db: Ses
         if not kind:
             continue
         k = RouteKind(str(kind))
-        r = RouteRule(cost_type=ct, sequence=len(new_rules) + 1, kind=k, label=str(label).strip() or k.value.replace("_", " ").title())
+        r = RouteRule(
+            cost_type=ct,
+            sequence=len(new_rules) + 1,
+            kind=k,
+            label=str(label).strip() or k.value.replace("_", " ").title(),
+        )
         if k in (RouteKind.GROUP, RouteKind.USER):
             u, g = _assignee(db, str(target))
             if (k == RouteKind.GROUP and g is None) or (k == RouteKind.USER and u is None):
@@ -619,20 +864,32 @@ async def save_rules(request: Request, user: User = Depends(admin_user), db: Ses
                 return redirect("/admin/routing")
             r.group, r.user = g, u
         if ct == CostType.INDIRECT and k in (RouteKind.PROJECT_LEAD, RouteKind.PROGRAM_LEAD):
-            flash(request, "Indirect requests have no project, so they can't route to project or program leads.", "error")
+            flash(
+                request, "Indirect requests have no project, so they can't route to project or program leads.", "error"
+            )
             return redirect("/admin/routing")
         new_rules.append(r)
     s = wf.get_app_settings(db)
     extra = 1 if (s.threshold_amount is not None and s.threshold_group_id) else 0
     if not new_rules or len(new_rules) + extra > MAX_APPROVERS:
-        flash(request, f"Each cost type needs 1–{MAX_APPROVERS - extra} rules (the threshold step uses one of the {MAX_APPROVERS} slots).", "error")
+        flash(
+            request,
+            f"Each cost type needs 1–{MAX_APPROVERS - extra} rules (the threshold step uses one of the {MAX_APPROVERS} slots).",
+            "error",
+        )
         return redirect("/admin/routing")
     for old in db.scalars(select(RouteRule).where(RouteRule.cost_type == ct)).all():
         db.delete(old)
     db.flush()
     db.add_all(new_rules)
-    wf.audit(db, None, user, "routing_changed", f"{ct.value.title()} routing set",
-             rules=[f"{r.sequence}. {r.label} ({r.kind.value})" for r in new_rules])
+    wf.audit(
+        db,
+        None,
+        user,
+        "routing_changed",
+        f"{ct.value.title()} routing set",
+        rules=[f"{r.sequence}. {r.label} ({r.kind.value})" for r in new_rules],
+    )
     db.commit()
     flash(request, "Routing saved. It applies to requests submitted from now on.", "success")
     return redirect("/admin/routing")
@@ -669,9 +926,18 @@ async def save_threshold(request: Request, user: User = Depends(admin_user), db:
         db.rollback()
         flash(request, " ".join(problems), "error")
         return redirect("/admin/routing")
-    wf.audit(db, None, user, "threshold_changed", f"Threshold set to {amount} → group {gid}",
-             before=[str(old[0]), old[1]], fiscal_year_start_month=fy, overrun_tolerance_pct=tolerance,
-             price_analysis_threshold=price_threshold, sam_check_max_age_days=sam_age)
+    wf.audit(
+        db,
+        None,
+        user,
+        "threshold_changed",
+        f"Threshold set to {amount} → group {gid}",
+        before=[str(old[0]), old[1]],
+        fiscal_year_start_month=fy,
+        overrun_tolerance_pct=tolerance,
+        price_analysis_threshold=price_threshold,
+        sam_check_max_age_days=sam_age,
+    )
     db.commit()
     flash(request, "Settings saved.", "success")
     return redirect("/admin/routing")
@@ -694,12 +960,25 @@ async def save_procedure(request: Request, user: User = Depends(admin_user), db:
         flash(request, " ".join(errors), "error")
         return redirect("/admin/routing#procedure")
     s = wf.get_app_settings(db)
-    keys = ("procurement_mailbox", "rfq_direct_threshold", "rfq_indirect_threshold", "po_threshold", "po_review_group_id")
+    keys = (
+        "procurement_mailbox",
+        "rfq_direct_threshold",
+        "rfq_indirect_threshold",
+        "po_threshold",
+        "po_review_group_id",
+    )
     before = {k: str(getattr(s, k)) for k in keys}
     s.procurement_mailbox, s.rfq_direct_threshold, s.rfq_indirect_threshold = box, direct, indirect
     s.po_threshold, s.po_review_group_id = po, gid
-    wf.audit(db, None, user, "procedure_changed", "Procurement procedure settings changed",
-             before=before, after={k: str(getattr(s, k)) for k in keys})
+    wf.audit(
+        db,
+        None,
+        user,
+        "procedure_changed",
+        "Procurement procedure settings changed",
+        before=before,
+        after={k: str(getattr(s, k)) for k in keys},
+    )
     db.commit()
     flash(request, "Procedure settings saved.", "success")
     return redirect("/admin/routing#procedure")
@@ -708,14 +987,24 @@ async def save_procedure(request: Request, user: User = Depends(admin_user), db:
 @router.post("/routing/notifications", dependencies=csrf)
 async def save_notifications(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
     f = await request.form()
-    vals = {k: opt_int(f.get(k)) for k in ("reminder_after_days", "reminder_repeat_days", "reminder_max",
-                                           "escalate_after_days")}
-    limits = {"reminder_after_days": (0, 60), "reminder_repeat_days": (1, 30), "reminder_max": (0, 50),
-              "escalate_after_days": (0, 60)}
+    vals = {
+        k: opt_int(f.get(k))
+        for k in ("reminder_after_days", "reminder_repeat_days", "reminder_max", "escalate_after_days")
+    }
+    limits = {
+        "reminder_after_days": (0, 60),
+        "reminder_repeat_days": (1, 30),
+        "reminder_max": (0, 50),
+        "escalate_after_days": (0, 60),
+    }
     bad = [k for k, v in vals.items() if v is None or not limits[k][0] <= v <= limits[k][1]]
     if bad:
-        flash(request, "Enter whole numbers: first reminder 0–60 days, repeat every 1–30 days, at most 0–50 "
-                       "reminders, escalate after 0–60 days.", "error")
+        flash(
+            request,
+            "Enter whole numbers: first reminder 0–60 days, repeat every 1–30 days, at most 0–50 "
+            "reminders, escalate after 0–60 days.",
+            "error",
+        )
         return redirect("/admin/routing#notifications")
     s = wf.get_app_settings(db)
     before = {k: getattr(s, k) for k in (*vals, "notify_on_submit", "notify_on_step")}
@@ -738,21 +1027,33 @@ def system_status(request: Request, user: User = Depends(admin_user), db: Sessio
     checks = run_checks(db)
     counts = dict(db.execute(select(PurchaseRequest.status, func.count()).group_by(PurchaseRequest.status)).all())
     stuck = db.scalars(
-        select(ApprovalStep).join(PurchaseRequest)
-        .where(PurchaseRequest.status == RequestStatus.IN_APPROVAL, ApprovalStep.round == PurchaseRequest.approval_round,
-               ApprovalStep.state.in_([StepState.PENDING, StepState.UNASSIGNED]),
-               ApprovalStep.escalated_at.is_not(None))
+        select(ApprovalStep)
+        .join(PurchaseRequest)
+        .where(
+            PurchaseRequest.status == RequestStatus.IN_APPROVAL,
+            ApprovalStep.round == PurchaseRequest.approval_round,
+            ApprovalStep.state.in_([StepState.PENDING, StepState.UNASSIGNED]),
+            ApprovalStep.escalated_at.is_not(None),
+        )
     ).all()
-    return render(request, "admin/status.html", user=user, checks=checks, ok=overall_ok(checks), counts=counts,
-                  escalated=stuck, env=get_settings().env, mail_backend=get_settings().mail_backend)
+    return render(
+        request,
+        "admin/status.html",
+        user=user,
+        checks=checks,
+        ok=overall_ok(checks),
+        counts=counts,
+        escalated=stuck,
+        env=get_settings().env,
+        mail_backend=get_settings().mail_backend,
+    )
 
 
 @router.get("/email")
 def email_log(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
     """The most recent emails the app queued, so admins can confirm who was told what."""
     msgs = db.scalars(select(OutboxMessage).order_by(OutboxMessage.id.desc()).limit(200)).all()
-    return render(request, "admin/email.html", user=user, msgs=msgs,
-                  mail_backend=get_settings().mail_backend)
+    return render(request, "admin/email.html", user=user, msgs=msgs, mail_backend=get_settings().mail_backend)
 
 
 @router.post("/groups", dependencies=csrf)
@@ -781,8 +1082,11 @@ async def save_group(request: Request, user: User = Depends(admin_user), db: Ses
 
 @router.get("/users")
 def users(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
-    rows = db.scalars(select(User).order_by(User.is_active.desc(), User.display_name)
-                      .options(selectinload(User.groups), selectinload(User.delegate))).all()
+    rows = db.scalars(
+        select(User)
+        .order_by(User.is_active.desc(), User.display_name)
+        .options(selectinload(User.groups), selectinload(User.delegate))
+    ).all()
     return render(request, "admin/users.html", user=user, rows=rows, local_auth=get_settings().local_auth)
 
 
@@ -803,7 +1107,9 @@ async def save_user(request: Request, user: User = Depends(admin_user), db: Sess
         new_email = str(f.get("email", "")).strip().lower()
         if new_email and u.email.endswith("@" + history_import.PLACEHOLDER_DOMAIN):
             # Imported placeholder: set the real address so the person's first sign-in links to it.
-            if "@" not in new_email or db.scalar(select(User).where(func.lower(User.email) == new_email, User.id != u.id)):
+            if "@" not in new_email or db.scalar(
+                select(User).where(func.lower(User.email) == new_email, User.id != u.id)
+            ):
                 flash(request, f"{new_email} is not a valid, unused email address.", "error")
                 return redirect("/admin/users")
             u.email = new_email
@@ -816,8 +1122,16 @@ async def save_user(request: Request, user: User = Depends(admin_user), db: Sess
             # Nobody changes their own roles.
             picked = [r for r in ("procurement_admin", "finance_admin") if f.get(f"role_{r}") == "on"]
             u.roles = ",".join(picked)
-        wf.audit(db, None, user, "user_saved", f"User {u.email} saved", active=u.is_active,
-                 approval_limit=[old_limit, limit], roles=[old_roles, u.roles])
+        wf.audit(
+            db,
+            None,
+            user,
+            "user_saved",
+            f"User {u.email} saved",
+            active=u.is_active,
+            approval_limit=[old_limit, limit],
+            roles=[old_roles, u.roles],
+        )
     else:
         email = str(f.get("email", "")).strip().lower()
         name = str(f.get("display_name", "")).strip()
@@ -838,8 +1152,13 @@ async def save_user(request: Request, user: User = Depends(admin_user), db: Sess
 
 
 @router.post("/users/{uid}/password", dependencies=csrf)
-def set_user_password(uid: int, request: Request, password: str = Form(""),  # type: ignore[no-untyped-def]
-                      user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def set_user_password(
+    uid: int,
+    request: Request,
+    password: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     """Give someone a temporary local password; they must change it at their next sign-in."""
     from app.auth import set_local_password
 
@@ -857,8 +1176,12 @@ def set_user_password(uid: int, request: Request, password: str = Form(""),  # t
         flash(request, " ".join(problems), "error")
         return redirect("/admin/users")
     db.commit()
-    flash(request, f"Temporary password set for {target.display_name}. Give it to them directly; "
-                   "they'll choose their own at first sign-in.", "success")
+    flash(
+        request,
+        f"Temporary password set for {target.display_name}. Give it to them directly; "
+        "they'll choose their own at first sign-in.",
+        "success",
+    )
     return redirect("/admin/users")
 
 
@@ -866,11 +1189,35 @@ def set_user_password(uid: int, request: Request, password: str = Form(""),  # t
 
 
 PR_LOG_COLUMNS = [
-    "PR NO.", "PR DATE", "REQUESTOR (LAST NAME, FIRST NAME)", "PR TOTAL", "PO NO.", "FINAL ORDER AMOUNT",
-    "DIFFERENCE (BETWEEN PR AND FINAL ORDER AMOUNT)", "VENDOR", "BUSINESS SIZE CLASSIFICATION", "DESCRIPTION",
-    "PROGRAM NAME", "PROJECT NO.", "ACCOUNT NO.", "ORDER RECEIVED DATE(S)", "STATUS", "LATEST NOTE",
-    "METHOD ORDERED BY", "CONFIRMATION NO.", "PROCESSED BY", "COST TYPE", "APPROVALS",
-    "NEED BY", "CATEGORY", "COMPETITION", "VENDOR UEI", "PAYMENT METHOD", "INVOICED", "PAID", "ON BEHALF OF",
+    "PR NO.",
+    "PR DATE",
+    "REQUESTOR (LAST NAME, FIRST NAME)",
+    "PR TOTAL",
+    "PO NO.",
+    "FINAL ORDER AMOUNT",
+    "DIFFERENCE (BETWEEN PR AND FINAL ORDER AMOUNT)",
+    "VENDOR",
+    "BUSINESS SIZE CLASSIFICATION",
+    "DESCRIPTION",
+    "PROGRAM NAME",
+    "PROJECT NO.",
+    "ACCOUNT NO.",
+    "ORDER RECEIVED DATE(S)",
+    "STATUS",
+    "LATEST NOTE",
+    "METHOD ORDERED BY",
+    "CONFIRMATION NO.",
+    "PROCESSED BY",
+    "COST TYPE",
+    "APPROVALS",
+    "NEED BY",
+    "CATEGORY",
+    "COMPETITION",
+    "VENDOR UEI",
+    "PAYMENT METHOD",
+    "INVOICED",
+    "PAID",
+    "ON BEHALF OF",
 ]
 
 
@@ -888,7 +1235,8 @@ def export_logs(user: User = Depends(admin_user), db: Session = Depends(get_db))
     data = build_workbook(db)
     name = f"Procurement-logs-{wf.now():%Y%m%dT%H%MZ}.xlsx"
     return StreamingResponse(
-        iter([data]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        iter([data]),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
@@ -896,7 +1244,9 @@ def export_logs(user: User = Depends(admin_user), db: Session = Depends(get_db))
 @router.get("/export/pr-log.csv")
 def export(user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
     rows = db.scalars(
-        select(PurchaseRequest).where(PurchaseRequest.pr_number.is_not(None)).order_by(PurchaseRequest.id)
+        select(PurchaseRequest)
+        .where(PurchaseRequest.pr_number.is_not(None))
+        .order_by(PurchaseRequest.id)
         .options(*full_loading())
     ).all()
     buf = io.StringIO()
@@ -908,29 +1258,49 @@ def export(user: User = Depends(admin_user), db: Session = Depends(get_db)):  # 
             f"{s.label}: {s.decided_by.display_name if s.decided_by else s.assignee_label} ({s.state.value})"
             for s in r.current_steps
         )
-        w.writerow([_csv_safe(x) for x in [
-            r.pr_number, r.submitted_at.date().isoformat() if r.submitted_at else "",
-            r.requestor.display_name, r.total, r.po_number,
-            r.final_order_amount if r.final_order_amount is not None else "",
-            diff if diff is not None else "", r.vendor, r.business_size, r.title,
-            r.project.program_name if r.project else "", r.project.number if r.project else "",
-            r.account.number if r.account else "",
-            "; ".join(sorted({str(x.received_on) for x in r.receipts})) or r.received_dates, r.status_label,
-            r.notes[-1].body if r.notes else "", r.order_method, r.confirmation_number,
-            r.buyer.display_name if r.buyer else "", r.cost_type.value, approvals,
-            r.need_by_date.isoformat() if r.need_by_date else "", r.category.name if r.category else "",
-            r.competition_type.value if r.competition_type else "", r.vendor_record.uei if r.vendor_record else "",
-            r.payment_method.value if r.payment_method else "", r.invoiced_total if r.invoices else "",
-            "yes" if r.invoices and all(i.status == InvoiceStatus.PAID for i in r.invoices) else "",
-            r.submitted_by.display_name if r.submitted_by else "",
-        ]])
+        w.writerow(
+            [
+                _csv_safe(x)
+                for x in [
+                    r.pr_number,
+                    r.submitted_at.date().isoformat() if r.submitted_at else "",
+                    r.requestor.display_name,
+                    r.total,
+                    r.po_number,
+                    r.final_order_amount if r.final_order_amount is not None else "",
+                    diff if diff is not None else "",
+                    r.vendor,
+                    r.business_size,
+                    r.title,
+                    r.project.program_name if r.project else "",
+                    r.project.number if r.project else "",
+                    r.account.number if r.account else "",
+                    "; ".join(sorted({str(x.received_on) for x in r.receipts})) or r.received_dates,
+                    r.status_label,
+                    r.notes[-1].body if r.notes else "",
+                    r.order_method,
+                    r.confirmation_number,
+                    r.buyer.display_name if r.buyer else "",
+                    r.cost_type.value,
+                    approvals,
+                    r.need_by_date.isoformat() if r.need_by_date else "",
+                    r.category.name if r.category else "",
+                    r.competition_type.value if r.competition_type else "",
+                    r.vendor_record.uei if r.vendor_record else "",
+                    r.payment_method.value if r.payment_method else "",
+                    r.invoiced_total if r.invoices else "",
+                    "yes" if r.invoices and all(i.status == InvoiceStatus.PAID for i in r.invoices) else "",
+                    r.submitted_by.display_name if r.submitted_by else "",
+                ]
+            ]
+        )
     wf.audit(db, None, user, "exported", f"PR Log exported ({len(rows)} rows)")
     db.commit()
     return StreamingResponse(
-        iter([buf.getvalue()]), media_type="text/csv",
+        iter([buf.getvalue()]),
+        media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="pr-log-{wf.now():%Y%m%d}.csv"'},
     )
-
 
 
 # --------------------------------------------------------------------------- Deltek import
@@ -971,8 +1341,11 @@ async def import_preview(request: Request, user: User = Depends(admin_user), db:
         flash(request, "The file is too large. Filter the Deltek export (e.g. active projects only).", "error")
         return redirect("/admin/import")
     try:
-        rows = (history_import.read_pr_log(upload.filename, data) if kind == "pr_log"
-                else importer.read_table(upload.filename, data))
+        rows = (
+            history_import.read_pr_log(upload.filename, data)
+            if kind == "pr_log"
+            else importer.read_table(upload.filename, data)
+        )
         if kind == "pr_log":
             plan = history_import.plan_pr_log(db, rows, close_completed=close_completed)
         else:
@@ -987,15 +1360,22 @@ async def import_preview(request: Request, user: User = Depends(admin_user), db:
     suffix = Path(upload.filename).suffix.lower()
     (_import_dir() / f"{token}{suffix}").write_bytes(data)
     request.session[IMPORT_SESSION_KEY] = {
-        "token": token, "suffix": suffix, "filename": upload.filename[:200], "kind": kind,
-        "cost_type": ct.value if ct else "", "deactivate": deactivate, "close_completed": close_completed,
+        "token": token,
+        "suffix": suffix,
+        "filename": upload.filename[:200],
+        "kind": kind,
+        "cost_type": ct.value if ct else "",
+        "deactivate": deactivate,
+        "close_completed": close_completed,
         "sha256": hashlib.sha256(data).hexdigest(),
     }
     return render(request, "admin/import.html", user=user, plan=plan, pending=request.session[IMPORT_SESSION_KEY])
 
 
 @router.post("/import/apply", dependencies=csrf)
-def import_apply(request: Request, token: str = Form(""), user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
+def import_apply(
+    request: Request, token: str = Form(""), user: User = Depends(admin_user), db: Session = Depends(get_db)
+):  # type: ignore[no-untyped-def]
     pending = request.session.get(IMPORT_SESSION_KEY)
     if not pending or pending.get("token") != token or not token.isalnum():
         flash(request, "That preview has expired. Upload the file again.", "error")
@@ -1004,29 +1384,48 @@ def import_apply(request: Request, token: str = Form(""), user: User = Depends(a
     data = path.read_bytes()
     ct = CostType(pending["cost_type"]) if pending["cost_type"] else None
     try:
-        rows = (history_import.read_pr_log(pending["filename"], data) if pending["kind"] == "pr_log"
-                else importer.read_table(pending["filename"], data))
+        rows = (
+            history_import.read_pr_log(pending["filename"], data)
+            if pending["kind"] == "pr_log"
+            else importer.read_table(pending["filename"], data)
+        )
         if pending["kind"] == "pr_log":
-            plan = history_import.apply_pr_log(db, rows, user, pending["filename"],
-                                               close_completed=pending.get("close_completed", True))
+            plan = history_import.apply_pr_log(
+                db, rows, user, pending["filename"], close_completed=pending.get("close_completed", True)
+            )
         else:
-            plan = importer.apply_import(db, pending["kind"], rows, default_cost_type=ct,
-                                         deactivate_missing=pending["deactivate"])
+            plan = importer.apply_import(
+                db, pending["kind"], rows, default_cost_type=ct, deactivate_missing=pending["deactivate"]
+            )
     except importer.ImportFileError as e:
         db.rollback()
         flash(request, str(e), "error")
         return redirect("/admin/import")
     summary = {a: plan.count(a) for a in ("add", "update", "deactivate", "unchanged", "skip")}
     wf.audit(
-        db, None, user, "reference_imported",
+        db,
+        None,
+        user,
+        "reference_imported",
         f"Imported {pending['kind']} from {pending['filename']}: " + ", ".join(f"{v} {k}" for k, v in summary.items()),
-        file=pending["filename"], sha256=pending["sha256"], stored_as=path.name, columns=plan.columns,
-        changes=[f"{c.action} {c.number}: {'; '.join(c.details)}" for c in plan.changes if c.action in ("add", "update", "deactivate")][:500],
+        file=pending["filename"],
+        sha256=pending["sha256"],
+        stored_as=path.name,
+        columns=plan.columns,
+        changes=[
+            f"{c.action} {c.number}: {'; '.join(c.details)}"
+            for c in plan.changes
+            if c.action in ("add", "update", "deactivate")
+        ][:500],
     )
     db.commit()
     request.session.pop(IMPORT_SESSION_KEY, None)
-    flash(request, f"Import done: {summary['add']} added, {summary['update']} updated, {summary['deactivate']} deactivated, "
-                   f"{summary['skip']} skipped.", "success")
+    flash(
+        request,
+        f"Import done: {summary['add']} added, {summary['update']} updated, {summary['deactivate']} deactivated, "
+        f"{summary['skip']} skipped.",
+        "success",
+    )
     return redirect("/admin?status=" if pending["kind"] == "pr_log" else f"/admin/reference#{pending['kind']}")
 
 
@@ -1034,8 +1433,13 @@ def import_apply(request: Request, token: str = Form(""), user: User = Depends(a
 
 
 @router.get("/vendors")
-def vendors(request: Request, q: str = "", page: str = "", user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
-            db: Session = Depends(get_db)):
+def vendors(
+    request: Request,
+    q: str = "",
+    page: str = "",
+    user: User = Depends(admin_user),  # type: ignore[no-untyped-def]
+    db: Session = Depends(get_db),
+):
     query = select(Vendor)
     if q.strip():
         like = f"%{q.strip()}%"
@@ -1044,9 +1448,18 @@ def vendors(request: Request, q: str = "", page: str = "", user: User = Depends(
     pager = make_pager(total, opt_int(page), {"q": q.strip()}, size=100)
     rows = db.scalars(query.order_by(Vendor.is_active.desc(), Vendor.name).offset(pager["offset"]).limit(100)).all()
     max_age = wf.get_app_settings(db).sam_check_max_age_days
-    return render(request, "admin/vendors.html", user=user, rows=rows, pager=pager, q=q.strip(),
-                  sizes=list(BusinessSize), today=wf.today(),
-                  stale_before=wf.today() - timedelta(days=max_age), max_age=max_age)
+    return render(
+        request,
+        "admin/vendors.html",
+        user=user,
+        rows=rows,
+        pager=pager,
+        q=q.strip(),
+        sizes=list(BusinessSize),
+        today=wf.today(),
+        stale_before=wf.today() - timedelta(days=max_age),
+        max_age=max_age,
+    )
 
 
 @router.post("/vendors", dependencies=csrf)
@@ -1084,9 +1497,18 @@ async def save_vendor(request: Request, user: User = Depends(admin_user), db: Se
     if not vid:
         db.add(v)
     db.flush()
-    wf.audit(db, None, user, "vendor_saved", f"Vendor {v.name} saved", uei=v.uei, business_size=v.business_size,
-             sam_checked_on=[before[0], v.sam_checked_on], sam_excluded=[before[1], v.sam_excluded],
-             sam_expires_on=v.sam_expires_on)
+    wf.audit(
+        db,
+        None,
+        user,
+        "vendor_saved",
+        f"Vendor {v.name} saved",
+        uei=v.uei,
+        business_size=v.business_size,
+        sam_checked_on=[before[0], v.sam_checked_on],
+        sam_excluded=[before[1], v.sam_excluded],
+        sam_expires_on=v.sam_expires_on,
+    )
     db.commit()
     flash(request, f"Saved vendor {v.name}.", "success")
     return redirect("/admin/vendors")
@@ -1121,8 +1543,14 @@ async def save_category(request: Request, user: User = Depends(admin_user), db: 
 
 
 @router.post("/users/{uid}/delegation", dependencies=csrf)
-def user_delegation(uid: int, request: Request, delegate_id: str = Form(""), until: str = Form(""),  # type: ignore[no-untyped-def]
-                    user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def user_delegation(
+    uid: int,
+    request: Request,
+    delegate_id: str = Form(""),
+    until: str = Form(""),  # type: ignore[no-untyped-def]
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+):
     target = db.get(User, uid)
     if target is None:
         raise HTTPException(status_code=404)
@@ -1149,8 +1577,8 @@ def user_delegation(uid: int, request: Request, delegate_id: str = Form(""), unt
 def queue(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
     open_statuses = [RequestStatus.APPROVED, RequestStatus.ORDERED, RequestStatus.RECEIVED]
     rows = db.scalars(
-        select(PurchaseRequest).where(or_(PurchaseRequest.status.in_(open_statuses),
-                                          PurchaseRequest.resume_status.in_(open_statuses)))
+        select(PurchaseRequest)
+        .where(or_(PurchaseRequest.status.in_(open_statuses), PurchaseRequest.resume_status.in_(open_statuses)))
         .order_by(PurchaseRequest.need_by_date.is_(None), PurchaseRequest.need_by_date, PurchaseRequest.id)
         .options(*full_loading())
     ).all()
@@ -1169,8 +1597,16 @@ def queue(request: Request, user: User = Depends(admin_user), db: Session = Depe
         "others": [r for r in live if r.buyer_id not in (None, user.id) and r.pr_number],
         "imported": [r for r in rows if r.imported_from],
     }
-    return render(request, "admin/queue.html", user=user, groups=groups, age=age, today=t,
-                  checklist=lambda r: purchasing.checklist(db, r), stage=lambda r: purchasing.stage(db, r))
+    return render(
+        request,
+        "admin/queue.html",
+        user=user,
+        groups=groups,
+        age=age,
+        today=t,
+        checklist=lambda r: purchasing.checklist(db, r),
+        stage=lambda r: purchasing.stage(db, r),
+    )
 
 
 # --------------------------------------------------------------------------- reports
@@ -1197,5 +1633,6 @@ def audit_zip(req_id: int, user: User = Depends(admin_user), db: Session = Depen
     wf.audit(db, req, user, "audit_file_exported", "Audit file (ZIP) downloaded", size=len(data))
     db.commit()
     name = f"{req.ref.replace(' ', '-').replace('#', '')}-audit-{wf.now():%Y%m%dT%H%MZ}.zip"
-    return StreamingResponse(iter([data]), media_type="application/zip",
-                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return StreamingResponse(
+        iter([data]), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'}
+    )

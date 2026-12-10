@@ -43,8 +43,9 @@ def approve_all(db, req, users, who=("projlead", "proglead", "finance")):
 
 def vendor(db, **kw):
     kw.setdefault("sam_expires_on", date.today() + timedelta(days=300))
-    v = Vendor(name=kw.pop("name", "Framework"), uei="ABCDEF123456", business_size="SB",
-               sam_checked_on=date.today(), **kw)
+    v = Vendor(
+        name=kw.pop("name", "Framework"), uei="ABCDEF123456", business_size="SB", sam_checked_on=date.today(), **kw
+    )
     db.add(v)
     db.flush()
     return v
@@ -58,8 +59,18 @@ def attach(db, req, category, name="file.pdf"):
     key = secrets.token_hex(16)
     path_for(key).parent.mkdir(parents=True, exist_ok=True)
     path_for(key).write_bytes(b"%PDF-1.4 test")
-    db.add(Attachment(request_id=req.id, category=category, filename=name, content_type="application/pdf",
-                      size_bytes=13, sha256="0" * 64, storage_key=key, uploaded_by_id=req.requestor_id))
+    db.add(
+        Attachment(
+            request_id=req.id,
+            category=category,
+            filename=name,
+            content_type="application/pdf",
+            size_bytes=13,
+            sha256="0" * 64,
+            storage_key=key,
+            uploaded_by_id=req.requestor_id,
+        )
+    )
     db.flush()
     db.refresh(req)
 
@@ -226,7 +237,14 @@ def test_order_gate(db, users):
     wf.submit(db, req, users["requestor"])
     approve_all(db, req, users)
     probs = " ".join(pu.order_problems(db, req))
-    for text in ("PO number", "final order amount", "payment method", "vendor list", "price-reasonableness", "flowdown"):
+    for text in (
+        "PO number",
+        "final order amount",
+        "payment method",
+        "vendor list",
+        "price-reasonableness",
+        "flowdown",
+    ):
         assert text in probs
     ready_to_order(db, req, vendor(db, sam_excluded=True))
     assert "EXCLUDED" in " ".join(pu.order_problems(db, req))
@@ -300,9 +318,18 @@ def test_closeout_checklist_and_close(db, users):
     inv = pu.add_invoice(db, req, users["buyer"], "INV-9", date.today(), req.final_order_amount)
     pu.set_invoice_status(db, req, inv, users["buyer"], InvoiceStatus.PAID, date.today(), "ACH 55")
     for cat in ("Purchase order", "Invoice"):
-        db.add(Attachment(request_id=req.id, category=cat, filename=f"{cat}.pdf", content_type="application/pdf",
-                          size_bytes=1, sha256="0" * 64, storage_key=hashlib.sha256(cat.encode()).hexdigest()[:32],
-                          uploaded_by_id=users["buyer"].id))
+        db.add(
+            Attachment(
+                request_id=req.id,
+                category=cat,
+                filename=f"{cat}.pdf",
+                content_type="application/pdf",
+                size_bytes=1,
+                sha256="0" * 64,
+                storage_key=hashlib.sha256(cat.encode()).hexdigest()[:32],
+                uploaded_by_id=users["buyer"].id,
+            )
+        )
     db.flush()
     db.refresh(req)
     assert pu.closeout_problems(db, req) == []
@@ -366,14 +393,23 @@ def test_web_receipt_queue_reports_vendors_me(client, db, users):
     csrf = login(client, users["requestor"])
     page = client.get(f"/requests/{req.id}").text
     assert "Confirm receipt" in page
-    r = client.post(f"/requests/{req.id}/receipts", data={"csrf_token": csrf, f"qty_{req.lines[0].id}": "1",
-                                                         "received_on": date.today().isoformat()})
+    r = client.post(
+        f"/requests/{req.id}/receipts",
+        data={"csrf_token": csrf, f"qty_{req.lines[0].id}": "1", "received_on": date.today().isoformat()},
+    )
     assert r.status_code == 200
     db.expire_all()
     assert db.get(type(req), req.id).status == RequestStatus.RECEIVED
     assert client.get("/me").status_code == 200
     login(client, users["finance"])
-    for path in ("/admin/queue", "/admin/reports", "/admin/vendors", "/admin/routing", "/admin/users", "/admin/reference"):
+    for path in (
+        "/admin/queue",
+        "/admin/reports",
+        "/admin/vendors",
+        "/admin/routing",
+        "/admin/users",
+        "/admin/reference",
+    ):
         assert client.get(path).status_code == 200, path
     z = client.get(f"/admin/requests/{req.id}/audit.zip")
     assert z.headers["content-type"] == "application/zip"
@@ -381,8 +417,16 @@ def test_web_receipt_queue_reports_vendors_me(client, db, users):
 
 def test_web_vendor_sam_check(client, db, users):
     csrf = login(client, users["buyer"])
-    client.post("/admin/vendors", data={"csrf_token": csrf, "name": "Acme", "uei": "abc123def456",
-                                        "business_size": "WOSB", "sam_checked_today": "on"})
+    client.post(
+        "/admin/vendors",
+        data={
+            "csrf_token": csrf,
+            "name": "Acme",
+            "uei": "abc123def456",
+            "business_size": "WOSB",
+            "sam_checked_today": "on",
+        },
+    )
     v = db.scalar(select(Vendor).where(Vendor.name == "Acme"))
     assert v.uei == "ABC123DEF456" and v.sam_checked_on == date.today()
 

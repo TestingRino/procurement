@@ -25,14 +25,24 @@ def migrated(db):
 
 
 def queue(db, minutes_old=0, attempts=0):
-    db.add(OutboxMessage(to_addr="a@example.com", subject="s", body="b", attempts=attempts,
-                         created_at=datetime.now(UTC) - timedelta(minutes=minutes_old)))
+    db.add(
+        OutboxMessage(
+            to_addr="a@example.com",
+            subject="s",
+            body="b",
+            attempts=attempts,
+            created_at=datetime.now(UTC) - timedelta(minutes=minutes_old),
+        )
+    )
     db.commit()
 
 
 def test_healthy(client, migrated):
     r = client.get("/health/deep")
-    assert r.status_code == 200 and r.json() == {"status": "ok", "checks": {"database": "ok", "mail": "ok", "uploads": "ok"}}
+    assert r.status_code == 200 and r.json() == {
+        "status": "ok",
+        "checks": {"database": "ok", "mail": "ok", "uploads": "ok"},
+    }
 
 
 def test_the_public_endpoint_shows_no_details(client, migrated, monkeypatch):

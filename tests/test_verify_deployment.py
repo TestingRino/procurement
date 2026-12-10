@@ -46,8 +46,11 @@ def serve(db, monkeypatch):
             monkeypatch.setenv(k, v)
         get_settings.cache_clear()
         port = free_port()
-        server = uvicorn.Server(uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="error",
-                                               access_log=False, server_header=False))
+        server = uvicorn.Server(
+            uvicorn.Config(
+                create_app(), host="127.0.0.1", port=port, log_level="error", access_log=False, server_header=False
+            )
+        )
         threading.Thread(target=server.run, daemon=True).start()
         servers.append(server)
         for _ in range(100):
@@ -81,8 +84,19 @@ def test_a_correctly_configured_deployment_passes(serve, tmp_path, monkeypatch, 
     out = tmp_path / "evidence.json"
     assert run(url, "--json", str(out)) == 0
     s = statuses(out)
-    for check in ("health", "health_deep", "auth_required", "no_dev_login", "no_api_docs", "headers", "server_header",
-                  "cookie", "static", "errors", "request_id"):
+    for check in (
+        "health",
+        "health_deep",
+        "auth_required",
+        "no_dev_login",
+        "no_api_docs",
+        "headers",
+        "server_header",
+        "cookie",
+        "static",
+        "errors",
+        "request_id",
+    ):
         assert s[check] == "PASS", (check, capsys.readouterr().out)
     assert s["log_pipeline"] == s["monitoring"] == s["backups"] == "SKIP", "evidence is skipped when no hook is given"
     report = json.loads(out.read_text())
@@ -108,6 +122,7 @@ def test_the_log_check_hook_gets_the_marker_and_must_find_it(serve, tmp_path, mo
     try:
         url = serve(**STAGING)
         out = tmp_path / "ev.json"
+
         # hooks are programs (no shell); they read MARKER and TARGET_URL from their environment
         def hook(name: str, body: str) -> str:
             path = tmp_path / name
@@ -120,12 +135,23 @@ def test_the_log_check_hook_gets_the_marker_and_must_find_it(serve, tmp_path, mo
         monitor_ok = hook("mon_ok.sh", 'test -n "$TARGET_URL"')
         monitor_down = hook("mon_down.sh", "exit 3")
         # the marker was really written to the access log, so this hook passes
-        assert run(url, "--log-check-cmd", find_in_log, "--log-wait", "5",
-                   "--monitor-check-cmd", monitor_ok, "--json", str(out)) == 0
+        assert (
+            run(
+                url,
+                "--log-check-cmd",
+                find_in_log,
+                "--log-wait",
+                "5",
+                "--monitor-check-cmd",
+                monitor_ok,
+                "--json",
+                str(out),
+            )
+            == 0
+        )
         assert statuses(out)["log_pipeline"] == "PASS" and statuses(out)["monitoring"] == "PASS"
         # a log store that never receives the marker fails the gate
-        assert run(url, "--log-check-cmd", find_in_empty, "--log-wait", "0",
-                   "--json", str(out)) == 1
+        assert run(url, "--log-check-cmd", find_in_empty, "--log-wait", "0", "--json", str(out)) == 1
         assert statuses(out)["log_pipeline"] == "FAIL"
         assert run(url, "--monitor-check-cmd", monitor_down, "--json", str(out)) == 1
         assert statuses(out)["monitoring"] == "FAIL"

@@ -42,14 +42,18 @@ def _days(a: datetime | None, b: datetime | None) -> float | None:
 
 def _ranked(totals: dict[str, Decimal]) -> list[dict[str, Any]]:
     top = max(totals.values(), default=Decimal("0")) or Decimal("1")
-    return [{"label": k, "amount": v, "of_max": float(v / top)} for k, v in sorted(totals.items(), key=lambda kv: -kv[1])]
+    return [
+        {"label": k, "amount": v, "of_max": float(v / top)} for k, v in sorted(totals.items(), key=lambda kv: -kv[1])
+    ]
 
 
 def build(db: Session, year: int | None) -> dict[str, Any]:
     start_month = get_app_settings(db).fiscal_year_start_month
     reqs = [
-        r for r in db.scalars(select(PurchaseRequest).where(PurchaseRequest.submitted_at.is_not(None))
-                   .options(*list_loading())).all()
+        r
+        for r in db.scalars(
+            select(PurchaseRequest).where(PurchaseRequest.submitted_at.is_not(None)).options(*list_loading())
+        ).all()
         if year is None or fiscal_year(r.submitted_at, start_month) == year
     ]
     effective = [r.resume_status or r.status for r in reqs]
@@ -83,30 +87,50 @@ def build(db: Session, year: int | None) -> dict[str, Any]:
     cycle = []
     for label, vals in stages.items():
         v = [x for x in vals if x is not None]
-        cycle.append({"label": label, "n": len(v), "median": round(median(v), 1) if v else None,
-                      "max": round(max(v), 1) if v else None})
+        cycle.append(
+            {
+                "label": label,
+                "n": len(v),
+                "median": round(median(v), 1) if v else None,
+                "max": round(max(v), 1) if v else None,
+            }
+        )
 
     waiting = db.scalars(
-        select(ApprovalStep).join(PurchaseRequest)
-        .where(PurchaseRequest.status == RequestStatus.IN_APPROVAL,
-               ApprovalStep.round == PurchaseRequest.approval_round,
-               ApprovalStep.state.in_([StepState.PENDING, StepState.UNASSIGNED]),
-               ApprovalStep.pending_since.is_not(None))
-        .order_by(ApprovalStep.pending_since).limit(10)
+        select(ApprovalStep)
+        .join(PurchaseRequest)
+        .where(
+            PurchaseRequest.status == RequestStatus.IN_APPROVAL,
+            ApprovalStep.round == PurchaseRequest.approval_round,
+            ApprovalStep.state.in_([StepState.PENDING, StepState.UNASSIGNED]),
+            ApprovalStep.pending_since.is_not(None),
+        )
+        .order_by(ApprovalStep.pending_since)
+        .limit(10)
     ).all()
     now = datetime.now(UTC)
-    late = [r for r in reqs if r.need_by_date and r.need_by_date < date.today()
-            and (r.resume_status or r.status) in {RequestStatus.IN_APPROVAL, RequestStatus.APPROVED, RequestStatus.ORDERED}]
+    late = [
+        r
+        for r in reqs
+        if r.need_by_date
+        and r.need_by_date < date.today()
+        and (r.resume_status or r.status) in {RequestStatus.IN_APPROVAL, RequestStatus.APPROVED, RequestStatus.ORDERED}
+    ]
 
     counts: dict[str, int] = defaultdict(int)
     for r in reqs:
         counts[r.status_label] += 1
     return {
-        "count": len(reqs), "committed_total": sum((r.approval_amount for r in committed), Decimal("0")),
+        "count": len(reqs),
+        "committed_total": sum((r.approval_amount for r in committed), Decimal("0")),
         "counts": dict(counts),
-        "by_type": _ranked(by_type), "by_project": _ranked(by_project), "by_account": _ranked(by_account),
+        "by_type": _ranked(by_type),
+        "by_project": _ranked(by_project),
+        "by_account": _ranked(by_account),
         "by_category": _ranked(by_category),
-        "by_size": _ranked(by_size), "ordered_total": total_ordered, "small_total": small_total,
+        "by_size": _ranked(by_size),
+        "ordered_total": total_ordered,
+        "small_total": small_total,
         "small_pct": float(small_total / total_ordered * 100) if total_ordered else None,
         "cycle": cycle,
         "waiting": [{"step": s, "days": round(_days(s.pending_since, now) or 0, 1)} for s in waiting],

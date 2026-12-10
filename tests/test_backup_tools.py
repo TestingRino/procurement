@@ -18,8 +18,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def add_file(db, req, user, data: bytes, name: str = "f.pdf") -> Attachment:
     key, size, sha = save_bytes(data)
-    a = Attachment(request_id=req.id, category="Quote", filename=name, content_type="application/pdf",
-                   size_bytes=size, sha256=sha, storage_key=key, uploaded_by_id=user.id)
+    a = Attachment(
+        request_id=req.id,
+        category="Quote",
+        filename=name,
+        content_type="application/pdf",
+        size_bytes=size,
+        sha256=sha,
+        storage_key=key,
+        uploaded_by_id=user.id,
+    )
     db.add(a)
     db.flush()
     return a
@@ -83,8 +91,9 @@ def test_scripts_are_valid_shell(script):
 def run_script(script, **env):
     import os
 
-    return subprocess.run(["bash", str(ROOT / "deploy" / script)], capture_output=True, text=True,
-                          env={**os.environ, **env}, timeout=30)
+    return subprocess.run(
+        ["bash", str(ROOT / "deploy" / script)], capture_output=True, text=True, env={**os.environ, **env}, timeout=30
+    )
 
 
 def test_backup_refuses_dangerous_settings(tmp_path):

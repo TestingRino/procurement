@@ -38,8 +38,15 @@ def verify_password(password: str, stored: str | None) -> bool:
         if algo != "scrypt":
             return False
         expected = base64.b64decode(hash_b64)
-        digest = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt_b64), n=int(n), r=int(r),
-                                p=int(p), dklen=len(expected), maxmem=MAXMEM)
+        digest = hashlib.scrypt(
+            password.encode(),
+            salt=base64.b64decode(salt_b64),
+            n=int(n),
+            r=int(r),
+            p=int(p),
+            dklen=len(expected),
+            maxmem=MAXMEM,
+        )
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(digest, expected)

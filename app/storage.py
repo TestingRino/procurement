@@ -59,8 +59,12 @@ def save_upload(upload: UploadFile) -> tuple[str, str, int, str]:
 
 
 # Recognised by content, never by file name or the browser's claimed type.
-_IMAGE_SIGNATURES = [(b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"),
-                     (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif")]
+_IMAGE_SIGNATURES = [
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"GIF87a", "image/gif"),
+    (b"GIF89a", "image/gif"),
+]
 
 
 def image_type(path: Path) -> str | None:
@@ -124,8 +128,11 @@ def verify_attachments(db, *, quick: bool = False) -> tuple[int, list[str], list
             if digest.hexdigest() != a.sha256:
                 problems.append(f"{label}: checksum does not match what was uploaded (file changed or damaged)")
     folder = get_settings().upload_dir
-    orphans = sorted(p.name for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")
-                     and p.name not in known) if folder.is_dir() else []
+    orphans = (
+        sorted(p.name for p in folder.iterdir() if p.is_file() and not p.name.startswith(".") and p.name not in known)
+        if folder.is_dir()
+        else []
+    )
     return checked, problems, orphans
 
 

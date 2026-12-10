@@ -29,13 +29,17 @@ from app.db import SessionLocal
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        prog="python -m app.cli", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("seed")
     m = sub.add_parser("send-mail")
-    m.add_argument("--loop", action="store_true",
-                   help="keep running: send mail every 30 seconds and approval reminders once an hour")
+    m.add_argument(
+        "--loop",
+        action="store_true",
+        help="keep running: send mail every 30 seconds and approval reminders once an hour",
+    )
     sub.add_parser("send-reminders", help="queue approval reminders and escalations now")
     sub.add_parser("check-config")
     h = sub.add_parser("health", help="deep health check: exit 0 if healthy, 1 if not (for monitors)")
@@ -44,8 +48,10 @@ def main(argv: list[str] | None = None) -> int:
     vf.add_argument("--quick", action="store_true", help="existence and size only (fast; skips the checksum)")
     sub.add_parser("demo-users")
     sub.add_parser("demo-data", help="example requests in every stage (staging/demo only; skipped if already loaded)")
-    sub.add_parser("bootstrap-local-admin",
-                   help="create/update the local admin from PT_LOCAL_ADMIN_EMAIL + PT_LOCAL_ADMIN_PASSWORD")
+    sub.add_parser(
+        "bootstrap-local-admin",
+        help="create/update the local admin from PT_LOCAL_ADMIN_EMAIL + PT_LOCAL_ADMIN_PASSWORD",
+    )
     imp = sub.add_parser("import-reference", help="import projects or accounts from a Deltek export")
     imp.add_argument("kind", choices=["projects", "accounts"])
     imp.add_argument("file")
@@ -113,8 +119,10 @@ def main(argv: list[str] | None = None) -> int:
             checked, problems, orphans = verify_attachments(db, quick=args.quick)
             for p in problems:
                 print(f"PROBLEM: {p}")
-            print(f"{checked} file(s) checked{' (size only)' if args.quick else ''}; {len(problems)} problem(s); "
-                  f"{len(orphans)} file(s) not referenced by the database (harmless).")
+            print(
+                f"{checked} file(s) checked{' (size only)' if args.quick else ''}; {len(problems)} problem(s); "
+                f"{len(orphans)} file(s) not referenced by the database (harmless)."
+            )
             return 1 if problems else 0
         if args.cmd == "health":
             from app.health import overall_ok, run_checks
@@ -166,9 +174,13 @@ def _import_reference(db, args) -> int:  # type: ignore[no-untyped-def]
     rows = importer.read_table(path.name, data)
     try:
         if args.apply:
-            plan = importer.apply_import(db, args.kind, rows, default_cost_type=ct, deactivate_missing=args.deactivate_missing)
+            plan = importer.apply_import(
+                db, args.kind, rows, default_cost_type=ct, deactivate_missing=args.deactivate_missing
+            )
         else:
-            plan = importer.plan_import(db, args.kind, rows, default_cost_type=ct, deactivate_missing=args.deactivate_missing)
+            plan = importer.plan_import(
+                db, args.kind, rows, default_cost_type=ct, deactivate_missing=args.deactivate_missing
+            )
     except importer.ImportFileError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
@@ -178,8 +190,16 @@ def _import_reference(db, args) -> int:  # type: ignore[no-untyped-def]
     counts = {a: plan.count(a) for a in ("add", "update", "deactivate", "unchanged", "skip")}
     print(", ".join(f"{v} {k}" for k, v in counts.items()))
     if args.apply:
-        audit(db, None, None, "reference_imported", f"CLI import of {args.kind} from {path.name}: {counts}",
-              file=path.name, sha256=hashlib.sha256(data).hexdigest(), columns=plan.columns)
+        audit(
+            db,
+            None,
+            None,
+            "reference_imported",
+            f"CLI import of {args.kind} from {path.name}: {counts}",
+            file=path.name,
+            sha256=hashlib.sha256(data).hexdigest(),
+            columns=plan.columns,
+        )
         db.commit()
         return 0
     db.rollback()
@@ -197,7 +217,9 @@ def _bootstrap_local_admin(db) -> int:  # type: ignore[no-untyped-def]
 
     s = get_settings()
     if not s.local_admin_bootstrap:
-        print("Local admin not configured (needs PT_LOCAL_AUTH=true, PT_LOCAL_ADMIN_EMAIL, PT_LOCAL_ADMIN_PASSWORD); skipping.")
+        print(
+            "Local admin not configured (needs PT_LOCAL_AUTH=true, PT_LOCAL_ADMIN_EMAIL, PT_LOCAL_ADMIN_PASSWORD); skipping."
+        )
         return 0
     email = s.local_admin_email.strip().lower()
     problems = password_problems(s.local_admin_password, email)

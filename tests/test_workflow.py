@@ -28,12 +28,16 @@ from app.models import (
 def make_request(db, requestor, cost_type=CostType.DIRECT, amount="100.00", project=None, category="Office supplies"):
     acct = db.scalar(select(Account).where(Account.cost_type == cost_type, Account.number != "OTHER"))
     req = PurchaseRequest(
-        title="Test purchase", requestor=requestor, cost_type=cost_type, account=acct,
+        title="Test purchase",
+        requestor=requestor,
+        cost_type=cost_type,
+        account=acct,
         project=(project or db.scalar(select(Project))) if cost_type == CostType.DIRECT else None,
         location=db.scalar(select(Location).where(Location.is_remote.is_(False))),
         need_by_date=date.today() + timedelta(days=30),
         category=db.scalar(select(PurchaseCategory).where(PurchaseCategory.name == category)),
-        competition_type=CompetitionType.COMPETED, quotes_received=2,
+        competition_type=CompetitionType.COMPETED,
+        quotes_received=2,
     )
     req.lines.append(LineItem(position=1, description="Widget", quantity=Decimal("1"), unit_price=Decimal(amount)))
     db.add(req)

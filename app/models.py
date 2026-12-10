@@ -165,9 +165,7 @@ class User(Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     delegate: Mapped[User | None] = relationship(remote_side="User.id", foreign_keys=[delegate_id])
-    groups: Mapped[list[ApprovalGroup]] = relationship(
-        secondary=group_members, back_populates="members"
-    )
+    groups: Mapped[list[ApprovalGroup]] = relationship(secondary=group_members, back_populates="members")
 
     @property
     def role_set(self) -> set[str]:
@@ -338,7 +336,9 @@ class AppSetting(Base):
     procurement_mailbox: Mapped[str] = mapped_column(String(255), default="", server_default="")
     # RFQ needed at or above these amounts unless a sole-source / brand-name justification was given.
     rfq_direct_threshold: Mapped[Decimal | None] = mapped_column(MONEY, default=Decimal("5000"), server_default="5000")
-    rfq_indirect_threshold: Mapped[Decimal | None] = mapped_column(MONEY, default=Decimal("10000"), server_default="10000")
+    rfq_indirect_threshold: Mapped[Decimal | None] = mapped_column(
+        MONEY, default=Decimal("10000"), server_default="10000"
+    )
     # PO number, PO form and Procurement Management review needed at or above this amount.
     po_threshold: Mapped[Decimal | None] = mapped_column(MONEY, default=Decimal("10000"), server_default="10000")
     po_review_group_id: Mapped[int | None] = mapped_column(ForeignKey("approval_groups.id"))
@@ -360,9 +360,7 @@ class PurchaseRequest(Base):
     requestor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     # Set when someone else entered the request on the requestor's behalf.
     submitted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
-    status: Mapped[RequestStatus] = mapped_column(
-        str_enum(RequestStatus), default=RequestStatus.DRAFT
-    )
+    status: Mapped[RequestStatus] = mapped_column(str_enum(RequestStatus), default=RequestStatus.DRAFT)
     cost_type: Mapped[CostType] = mapped_column(str_enum(CostType))
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"))
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
@@ -417,7 +415,9 @@ class PurchaseRequest(Base):
     selection_confirmed_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     selection_confirmed_on: Mapped[date | None] = mapped_column(Date)
     # Draft PO review by Procurement Management, then sent to and executed by the vendor.
-    po_review_state: Mapped[str] = mapped_column(String(20), default="", server_default="")  # ""|pending|approved|returned
+    po_review_state: Mapped[str] = mapped_column(
+        String(20), default="", server_default=""
+    )  # ""|pending|approved|returned
     po_prepared_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     po_reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     po_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -431,9 +431,7 @@ class PurchaseRequest(Base):
     ordered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
-    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     requestor: Mapped[User] = relationship(foreign_keys=[requestor_id])
     submitted_by: Mapped[User | None] = relationship(foreign_keys=[submitted_by_id])
@@ -445,8 +443,9 @@ class PurchaseRequest(Base):
     buyer: Mapped[User | None] = relationship(foreign_keys=[buyer_id])
     po_prepared_by: Mapped[User | None] = relationship(foreign_keys=[po_prepared_by_id])
     po_reviewed_by: Mapped[User | None] = relationship(foreign_keys=[po_reviewed_by_id])
-    quotes: Mapped[list[Quote]] = relationship(back_populates="request", order_by="Quote.id",
-                                               cascade="all, delete-orphan")
+    quotes: Mapped[list[Quote]] = relationship(
+        back_populates="request", order_by="Quote.id", cascade="all, delete-orphan"
+    )
     project: Mapped[Project | None] = relationship()
     account: Mapped[Account | None] = relationship()
     location: Mapped[Location | None] = relationship()
@@ -458,13 +457,9 @@ class PurchaseRequest(Base):
         cascade="all, delete-orphan",
         order_by="(ApprovalStep.round, ApprovalStep.sequence)",
     )
-    attachments: Mapped[list[Attachment]] = relationship(
-        back_populates="request", order_by="Attachment.uploaded_at"
-    )
+    attachments: Mapped[list[Attachment]] = relationship(back_populates="request", order_by="Attachment.uploaded_at")
     notes: Mapped[list[Note]] = relationship(back_populates="request", order_by="Note.created_at")
-    events: Mapped[list[AuditEvent]] = relationship(
-        back_populates="request", order_by="AuditEvent.at"
-    )
+    events: Mapped[list[AuditEvent]] = relationship(back_populates="request", order_by="AuditEvent.at")
 
     @property
     def subtotal(self) -> Decimal:
@@ -635,10 +630,26 @@ class Attachment(Base):
 
 
 ATTACHMENT_CATEGORIES = [
-    "Excel PR form", "Quote", "Photo", "Screenshot / spec", "Sole-source justification", "Statement of work",
-    "SAM entity report", "SAM exclusions report", "Size and socio form", "Vendor profile form", "W-9",
-    "RFQ", "Summary of quotes", "Price analysis", "Purchase order", "Executed PO",
-    "Invoice", "Receipt / packing slip", "Approval / COR", "Other",
+    "Excel PR form",
+    "Quote",
+    "Photo",
+    "Screenshot / spec",
+    "Sole-source justification",
+    "Statement of work",
+    "SAM entity report",
+    "SAM exclusions report",
+    "Size and socio form",
+    "Vendor profile form",
+    "W-9",
+    "RFQ",
+    "Summary of quotes",
+    "Price analysis",
+    "Purchase order",
+    "Executed PO",
+    "Invoice",
+    "Receipt / packing slip",
+    "Approval / COR",
+    "Other",
 ]
 # Vendor due diligence (HR step 8): required for every order from a vendor.
 VETTING_CATEGORIES = ["SAM entity report", "SAM exclusions report", "Size and socio form"]
@@ -647,8 +658,14 @@ NEW_VENDOR_CATEGORIES = ["Vendor profile form", "W-9"]
 # Files that satisfy a pre-order or closeout check. Only a Procurement Rep (a procurement admin who
 # isn't the requestor) may attach these, so the requestor can't tick the checklist with a junk file.
 PROCUREMENT_ONLY_CATEGORIES = [
-    *VETTING_CATEGORIES, *NEW_VENDOR_CATEGORIES, "RFQ", "Summary of quotes", "Price analysis",
-    "Purchase order", "Executed PO", "Invoice",
+    *VETTING_CATEGORIES,
+    *NEW_VENDOR_CATEGORIES,
+    "RFQ",
+    "Summary of quotes",
+    "Price analysis",
+    "Purchase order",
+    "Executed PO",
+    "Invoice",
 ]
 
 
@@ -657,6 +674,8 @@ def may_upload_category(user: User, req: PurchaseRequest, category: str) -> bool
     if category not in PROCUREMENT_ONLY_CATEGORIES:
         return True
     return user.is_procurement_admin and not req.is_party(user)
+
+
 PO_CATEGORY = "Purchase order"
 PHOTO_CATEGORY = "Photo"
 
@@ -811,8 +830,10 @@ def _request_loading() -> tuple:
     from sqlalchemy.orm import selectinload
 
     return (
-        selectinload(PurchaseRequest.requestor), selectinload(PurchaseRequest.project),
-        selectinload(PurchaseRequest.account), selectinload(PurchaseRequest.category),
+        selectinload(PurchaseRequest.requestor),
+        selectinload(PurchaseRequest.project),
+        selectinload(PurchaseRequest.account),
+        selectinload(PurchaseRequest.category),
         selectinload(PurchaseRequest.lines).selectinload(LineItem.receipts),
         selectinload(PurchaseRequest.invoices),
     )
@@ -823,8 +844,10 @@ def list_loading() -> tuple:
     of queries instead of several per row (a page of 50 used to cost ~120 queries)."""
     from sqlalchemy.orm import selectinload
 
-    return (*_request_loading(),
-            selectinload(PurchaseRequest.steps).options(selectinload(ApprovalStep.user), selectinload(ApprovalStep.group)))
+    return (
+        *_request_loading(),
+        selectinload(PurchaseRequest.steps).options(selectinload(ApprovalStep.user), selectinload(ApprovalStep.group)),
+    )
 
 
 def full_loading() -> tuple:
@@ -836,10 +859,15 @@ def full_loading() -> tuple:
     return (
         *_request_loading(),
         selectinload(PurchaseRequest.steps).options(
-            selectinload(ApprovalStep.user), selectinload(ApprovalStep.group), selectinload(ApprovalStep.decided_by)),
-        selectinload(PurchaseRequest.buyer), selectinload(PurchaseRequest.vendor_record),
-        selectinload(PurchaseRequest.quotes), selectinload(PurchaseRequest.attachments),
-        selectinload(PurchaseRequest.notes), selectinload(PurchaseRequest.submitted_by),
+            selectinload(ApprovalStep.user), selectinload(ApprovalStep.group), selectinload(ApprovalStep.decided_by)
+        ),
+        selectinload(PurchaseRequest.buyer),
+        selectinload(PurchaseRequest.vendor_record),
+        selectinload(PurchaseRequest.quotes),
+        selectinload(PurchaseRequest.attachments),
+        selectinload(PurchaseRequest.notes),
+        selectinload(PurchaseRequest.submitted_by),
         selectinload(PurchaseRequest.receipts).options(selectinload(Receipt.recorded_by)),
-        selectinload(PurchaseRequest.po_reviewed_by), selectinload(PurchaseRequest.po_prepared_by),
+        selectinload(PurchaseRequest.po_reviewed_by),
+        selectinload(PurchaseRequest.po_prepared_by),
     )

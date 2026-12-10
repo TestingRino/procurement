@@ -35,9 +35,16 @@ def test_hashing():
 
 def test_production_refuses_local_auth():
     with pytest.raises(ValueError, match="PT_LOCAL_AUTH"):
-        Settings(env="production", local_auth=True, session_secret=SECRET, base_url="https://x",
-                 database_url="postgresql://x", oidc_authority="https://login.microsoftonline.us/t/v2.0",
-                 oidc_client_id="i", oidc_client_secret="s")
+        Settings(
+            env="production",
+            local_auth=True,
+            session_secret=SECRET,
+            base_url="https://x",
+            database_url="postgresql://x",
+            oidc_authority="https://login.microsoftonline.us/t/v2.0",
+            oidc_client_id="i",
+            oidc_client_secret="s",
+        )
 
 
 @pytest.fixture()
@@ -48,8 +55,13 @@ def local_client(db, monkeypatch):
     from app.main import create_app
 
     monkeypatch.delenv("PT_AUTH_MODE", raising=False)
-    for k, v in {"PT_ENV": "staging", "PT_SESSION_SECRET": SECRET, "PT_LOCAL_AUTH": "true",
-                 "PT_LOCAL_ADMIN_EMAIL": "staging-admin@example.com", "PT_LOCAL_ADMIN_PASSWORD": ADMIN_PW}.items():
+    for k, v in {
+        "PT_ENV": "staging",
+        "PT_SESSION_SECRET": SECRET,
+        "PT_LOCAL_AUTH": "true",
+        "PT_LOCAL_ADMIN_EMAIL": "staging-admin@example.com",
+        "PT_LOCAL_ADMIN_PASSWORD": ADMIN_PW,
+    }.items():
         monkeypatch.setenv(k, v)
     get_settings.cache_clear()
     with TestClient(create_app(), base_url="https://testserver") as c:
@@ -67,8 +79,9 @@ def bootstrap(db, monkeypatch):
 
 def sign_in(client, email, password):
     page = client.get("/login")
-    return client.post("/login", data={"csrf_token": csrf(page.text), "email": email, "password": password},
-                       follow_redirects=False)
+    return client.post(
+        "/login", data={"csrf_token": csrf(page.text), "email": email, "password": password}, follow_redirects=False
+    )
 
 
 def test_bootstrap_admin_and_sign_in(local_client, db, monkeypatch):
@@ -103,8 +116,16 @@ def test_admin_gives_temporary_password_and_user_must_change(local_client, db, u
     riley = users["requestor"]
     local_client.post(f"/admin/users/{riley.id}/password", data={"csrf_token": token, "password": USER_PW})
     # Roles for a local account can be set here.
-    local_client.post("/admin/users", data={"csrf_token": token, "id": riley.id, "display_name": riley.display_name,
-                                            "is_active": "on", "role_finance_admin": "on"})
+    local_client.post(
+        "/admin/users",
+        data={
+            "csrf_token": token,
+            "id": riley.id,
+            "display_name": riley.display_name,
+            "is_active": "on",
+            "role_finance_admin": "on",
+        },
+    )
     db.expire_all()
     assert db.get(User, riley.id).must_change_password and db.get(User, riley.id).roles == "finance_admin"
     local_client.post("/logout", data={"csrf_token": token})
@@ -112,8 +133,11 @@ def test_admin_gives_temporary_password_and_user_must_change(local_client, db, u
     assert r.headers["location"] == "/me/password"
     assert local_client.get("/", follow_redirects=False).headers["location"] == "/me/password"
     page = local_client.get("/me/password")
-    r = local_client.post("/me/password", data={"csrf_token": csrf(page.text), "current": USER_PW,
-                                                "new": NEW_PW, "confirm": NEW_PW}, follow_redirects=False)
+    r = local_client.post(
+        "/me/password",
+        data={"csrf_token": csrf(page.text), "current": USER_PW, "new": NEW_PW, "confirm": NEW_PW},
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     assert local_client.get("/", follow_redirects=False).status_code == 200
 
@@ -126,7 +150,9 @@ def test_admin_cannot_change_own_roles_or_sso_roles(local_client, db, users, mon
     sso.oid = "entra-object-id"
     db.commit()
     token = csrf(local_client.get("/admin/users").text)
-    local_client.post("/admin/users", data={"csrf_token": token, "id": admin.id, "display_name": "x", "is_active": "on"})
+    local_client.post(
+        "/admin/users", data={"csrf_token": token, "id": admin.id, "display_name": "x", "is_active": "on"}
+    )
     local_client.post("/admin/users", data={"csrf_token": token, "id": sso.id, "display_name": "y", "is_active": "on"})
     db.expire_all()
     assert db.get(User, admin.id).roles == "procurement_admin,finance_admin"
@@ -136,8 +162,11 @@ def test_admin_cannot_change_own_roles_or_sso_roles(local_client, db, users, mon
 def test_sso_button_when_entra_configured(local_client, monkeypatch):
     from app.config import get_settings
 
-    for k, v in {"PT_OIDC_AUTHORITY": "https://login.microsoftonline.us/t/v2.0", "PT_OIDC_CLIENT_ID": "id",
-                 "PT_OIDC_CLIENT_SECRET": "x"}.items():
+    for k, v in {
+        "PT_OIDC_AUTHORITY": "https://login.microsoftonline.us/t/v2.0",
+        "PT_OIDC_CLIENT_ID": "id",
+        "PT_OIDC_CLIENT_SECRET": "x",
+    }.items():
         monkeypatch.setenv(k, v)
     get_settings.cache_clear()
     assert "Sign in with Microsoft" in local_client.get("/login").text

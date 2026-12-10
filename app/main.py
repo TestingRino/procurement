@@ -34,8 +34,14 @@ async def password_change_handler(request: Request, exc: Exception) -> Response:
 
 async def out_of_range_handler(request: Request, exc: Exception) -> Response:
     """A number too big for the database (for example /requests/99999999999): a clear 400, not a crash."""
-    return render(request, "error.html", 400, user=None, status=400,
-                  detail="A number in this request is out of range. Check the address or the values you entered.")
+    return render(
+        request,
+        "error.html",
+        400,
+        user=None,
+        status=400,
+        detail="A number in this request is out of range. Check the address or the values you entered.",
+    )
 
 
 async def http_error_handler(request: Request, exc: Exception) -> Response:
@@ -92,8 +98,12 @@ def create_app() -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware, https=https)
     app.add_middleware(AccessLogMiddleware)  # between the two: sees the session, so it can log the user
     app.add_middleware(
-        SessionMiddleware, secret_key=s.session_secret, session_cookie="pt_session",
-        max_age=s.session_max_age_seconds, same_site="lax", https_only=https,
+        SessionMiddleware,
+        secret_key=s.session_secret,
+        session_cookie="pt_session",
+        max_age=s.session_max_age_seconds,
+        same_site="lax",
+        https_only=https,
     )
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.include_router(misc)

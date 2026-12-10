@@ -14,15 +14,27 @@ from tests.conftest import login
 def form_data(db, csrf, **over):
     acct = db.scalar(select(Account).where(Account.cost_type == CostType.DIRECT, Account.number != "OTHER"))
     data = {
-        "csrf_token": csrf, "title": "16 laptops", "cost_type": "direct",
-        "project_id": db.scalar(select(Project)).id, "direct_account_id": acct.id,
+        "csrf_token": csrf,
+        "title": "16 laptops",
+        "cost_type": "direct",
+        "project_id": db.scalar(select(Project)).id,
+        "direct_account_id": acct.id,
         "location_id": db.scalar(select(Location).where(Location.is_remote.is_(False))).id,
-        "line_description": ["Laptop", ""], "line_part_number": ["FW-13", ""], "line_vendor": ["Framework", ""],
-        "line_quantity": ["16", ""], "line_unit_price": ["4,533.00", ""], "line_url": ["https://example.com/x", ""],
-        "line_notes": ["", ""], "line_unit_of_measure": ["EA", "EA"], "shipping": "", "sales_tax": "",
-        "action": "submit", "need_by_date": (date.today() + timedelta(days=30)).isoformat(),
+        "line_description": ["Laptop", ""],
+        "line_part_number": ["FW-13", ""],
+        "line_vendor": ["Framework", ""],
+        "line_quantity": ["16", ""],
+        "line_unit_price": ["4,533.00", ""],
+        "line_url": ["https://example.com/x", ""],
+        "line_notes": ["", ""],
+        "line_unit_of_measure": ["EA", "EA"],
+        "shipping": "",
+        "sales_tax": "",
+        "action": "submit",
+        "need_by_date": (date.today() + timedelta(days=30)).isoformat(),
         "category_id": db.scalar(select(PurchaseCategory).where(PurchaseCategory.name == "Equipment (non-IT)")).id,
-        "competition_type": "competed", "quotes_received": "3",
+        "competition_type": "competed",
+        "quotes_received": "3",
     }
     data.update(over)
     return data
@@ -72,8 +84,12 @@ def test_create_submit_approve_upload_flow(client, db, users):
     assert str(req.total) == "72528.00"  # 16 x 4,533.00, same as PR 002-27 in the old log
 
     # Upload a quote.
-    r = client.post(f"/requests/{req_id}/files", data={"csrf_token": csrf, "category": "Quote"},
-                    files={"file": ("quote.pdf", b"%PDF-1.4 test", "application/pdf")}, follow_redirects=False)
+    r = client.post(
+        f"/requests/{req_id}/files",
+        data={"csrf_token": csrf, "category": "Quote"},
+        files={"file": ("quote.pdf", b"%PDF-1.4 test", "application/pdf")},
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     page = client.get(f"/requests/{req_id}").text
     att_id = re.search(rf"/requests/{req_id}/files/(\d+)\"", page).group(1)
@@ -82,8 +98,11 @@ def test_create_submit_approve_upload_flow(client, db, users):
     assert dl.headers["content-disposition"].startswith("attachment")
 
     # A disallowed file type is refused.
-    client.post(f"/requests/{req_id}/files", data={"csrf_token": csrf, "category": "Other"},
-                files={"file": ("evil.html", b"<script>", "text/html")})
+    client.post(
+        f"/requests/{req_id}/files",
+        data={"csrf_token": csrf, "category": "Other"},
+        files={"file": ("evil.html", b"<script>", "text/html")},
+    )
     db.expire_all()
     assert [a.filename for a in db.get(PurchaseRequest, req_id).attachments] == ["quote.pdf"]
 
@@ -95,8 +114,11 @@ def test_create_submit_approve_upload_flow(client, db, users):
     csrf = login(client, users["projlead"])
     assert "16 laptops" in client.get("/approvals").text
     step = db.get(PurchaseRequest, req_id).current_steps[0]
-    r = client.post(f"/requests/{req_id}/steps/{step.id}/decide",
-                    data={"csrf_token": csrf, "decision": "approve", "comment": ""}, follow_redirects=False)
+    r = client.post(
+        f"/requests/{req_id}/steps/{step.id}/decide",
+        data={"csrf_token": csrf, "decision": "approve", "comment": ""},
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     db.expire_all()
     assert db.get(PurchaseRequest, req_id).current_steps[1].state.value == "pending"
@@ -136,8 +158,15 @@ def test_admin_edit_records_reason_and_changes(client, db, users):
     req = db.scalar(select(PurchaseRequest))
     web_submit(client, csrf, req.id)
     csrf = login(client, users["buyer"])
-    data = form_data(db, csrf, po_number="PO-778", vendor="Framework", business_size="SB",
-                     final_order_amount="76232.95", reason="Order placed")
+    data = form_data(
+        db,
+        csrf,
+        po_number="PO-778",
+        vendor="Framework",
+        business_size="SB",
+        final_order_amount="76232.95",
+        reason="Order placed",
+    )
     r = client.post(f"/admin/requests/{req.id}/edit", data=data, follow_redirects=False)
     assert r.status_code == 303, r.text
     db.expire_all()
@@ -182,8 +211,12 @@ def test_photo_per_line_and_lines_keep_identity_on_edit(client, db, users):
     line_id = db.get(PurchaseRequest, req_id).lines[0].id
 
     # A real image uploads to the line and comes back to the line's anchor.
-    r = client.post(f"/requests/{req_id}/files", data={"csrf_token": csrf, "category": "Photo", "line_item_id": line_id},
-                    files={"file": ("laptop.png", PNG, "image/png")}, follow_redirects=False)
+    r = client.post(
+        f"/requests/{req_id}/files",
+        data={"csrf_token": csrf, "category": "Photo", "line_item_id": line_id},
+        files={"file": ("laptop.png", PNG, "image/png")},
+        follow_redirects=False,
+    )
     assert r.headers["location"] == f"/requests/{req_id}#line-{line_id}"
     page = client.get(f"/requests/{req_id}").text
     att_id = re.search(rf'<img src="/requests/{req_id}/files/(\d+)/image"', page).group(1)
@@ -193,22 +226,35 @@ def test_photo_per_line_and_lines_keep_identity_on_edit(client, db, users):
     assert "sandbox" in img.headers["content-security-policy"] and img.headers["x-content-type-options"] == "nosniff"
 
     # Something that only claims to be a photo is refused, whatever its name says.
-    client.post(f"/requests/{req_id}/files", data={"csrf_token": csrf, "category": "Photo", "line_item_id": line_id},
-                files={"file": ("fake.png", b"<svg onload=alert(1)>", "image/png")})
+    client.post(
+        f"/requests/{req_id}/files",
+        data={"csrf_token": csrf, "category": "Photo", "line_item_id": line_id},
+        files={"file": ("fake.png", b"<svg onload=alert(1)>", "image/png")},
+    )
     db.expire_all()
     assert [a.filename for a in db.get(PurchaseRequest, req_id).attachments] == ["laptop.png"]
 
     # Non-images never render inline, even through the image URL.
-    client.post(f"/requests/{req_id}/files", data={"csrf_token": csrf, "category": "Quote"},
-                files={"file": ("q.pdf", b"%PDF-1.4", "application/pdf")})
+    client.post(
+        f"/requests/{req_id}/files",
+        data={"csrf_token": csrf, "category": "Quote"},
+        files={"file": ("q.pdf", b"%PDF-1.4", "application/pdf")},
+    )
     db.expire_all()
     pdf = next(a for a in db.get(PurchaseRequest, req_id).attachments if a.filename == "q.pdf")
     assert client.get(f"/requests/{req_id}/files/{pdf.id}/image").status_code == 404
 
     # Editing the draft keeps the line (and so its photo) and adds a new one.
-    edit = form_data(db, csrf, action="save", line_id=[str(line_id), ""],
-                     line_description=["Laptop, 32 GB", "Dock"], line_quantity=["16", "16"],
-                     line_unit_price=["4,533.00", "250"], line_url=["", ""])
+    edit = form_data(
+        db,
+        csrf,
+        action="save",
+        line_id=[str(line_id), ""],
+        line_description=["Laptop, 32 GB", "Dock"],
+        line_quantity=["16", "16"],
+        line_unit_price=["4,533.00", "250"],
+        line_url=["", ""],
+    )
     r = client.post(f"/requests/{req_id}/edit", data=edit, follow_redirects=False)
     assert r.status_code == 303, r.text
     db.expire_all()
@@ -219,8 +265,17 @@ def test_photo_per_line_and_lines_keep_identity_on_edit(client, db, users):
     assert photo.line_item_id == line_id
 
     # Removing the line deletes it; the photo stays on the request.
-    edit.update(line_id=[""], line_description=["Dock"], line_part_number=[""], line_vendor=[""], line_quantity=["16"],
-                line_unit_price=["250"], line_url=[""], line_notes=[""], line_unit_of_measure=["EA"])
+    edit.update(
+        line_id=[""],
+        line_description=["Dock"],
+        line_part_number=[""],
+        line_vendor=[""],
+        line_quantity=["16"],
+        line_unit_price=["250"],
+        line_url=[""],
+        line_notes=[""],
+        line_unit_of_measure=["EA"],
+    )
     assert client.post(f"/requests/{req_id}/edit", data=edit, follow_redirects=False).status_code == 303
     db.expire_all()
     photo = next(a for a in db.get(PurchaseRequest, req_id).attachments if a.filename == "laptop.png")
@@ -231,12 +286,25 @@ def test_required_fields_are_marked_but_drafts_still_save(client, db, users):
     csrf = login(client, users["requestor"])
     page = client.get("/requests/new").text
     assert 'class="req-key"' in page
-    for name in ("need_by_date", "category_id", "project_id", "direct_account_id", "indirect_account_id",
-                 "competition_type", "pop_start", "pop_end", "quotes_received", "sole_source_justification"):
+    for name in (
+        "need_by_date",
+        "category_id",
+        "project_id",
+        "direct_account_id",
+        "indirect_account_id",
+        "competition_type",
+        "pop_start",
+        "pop_end",
+        "quotes_received",
+        "sole_source_justification",
+    ):
         tag = re.search(rf'<(?:input|select|textarea)[^>]*name="{name}"[^>]*>', page).group(0)
         # aria-required, not required: the browser must not block "Save draft".
         assert 'aria-required="true"' in tag and " required" not in tag, name
     # A draft with only a title and cost type saves.
-    r = client.post("/requests/new", data={"csrf_token": csrf, "title": "Chairs", "cost_type": "indirect",
-                                           "action": "save"}, follow_redirects=False)
+    r = client.post(
+        "/requests/new",
+        data={"csrf_token": csrf, "title": "Chairs", "cost_type": "indirect", "action": "save"},
+        follow_redirects=False,
+    )
     assert r.status_code == 303, r.text

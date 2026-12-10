@@ -72,17 +72,34 @@ def test_reminders_off(db, users):
 
 def test_admin_saves_settings_and_sees_email_log(client, db, users):
     csrf = login(client, users["buyer"])
-    r = client.post("/admin/routing/notifications", data={
-        "csrf_token": csrf, "reminder_after_days": "3", "reminder_repeat_days": "2", "reminder_max": "4",
-        "escalate_after_days": "0", "notify_on_step": "on"}, follow_redirects=False)
+    r = client.post(
+        "/admin/routing/notifications",
+        data={
+            "csrf_token": csrf,
+            "reminder_after_days": "3",
+            "reminder_repeat_days": "2",
+            "reminder_max": "4",
+            "escalate_after_days": "0",
+            "notify_on_step": "on",
+        },
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     db.expire_all()
     s = wf.get_app_settings(db)
     assert (s.reminder_after_days, s.reminder_repeat_days, s.reminder_max, s.escalate_after_days) == (3, 2, 4, 0)
     assert s.notify_on_step and not s.notify_on_submit
     # Out-of-range values are refused with a message.
-    client.post("/admin/routing/notifications", data={"csrf_token": csrf, "reminder_after_days": "-1",
-                "reminder_repeat_days": "0", "reminder_max": "1", "escalate_after_days": "1"})
+    client.post(
+        "/admin/routing/notifications",
+        data={
+            "csrf_token": csrf,
+            "reminder_after_days": "-1",
+            "reminder_repeat_days": "0",
+            "reminder_max": "1",
+            "escalate_after_days": "1",
+        },
+    )
     db.expire_all()
     assert wf.get_app_settings(db).reminder_after_days == 3
 

@@ -88,7 +88,15 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
             raise
         status = response.status_code
         quiet = request.url.path.startswith(QUIET_PREFIXES) and status < 400
-        level = logging.DEBUG if quiet else logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
+        level = (
+            logging.DEBUG
+            if quiet
+            else logging.ERROR
+            if status >= 500
+            else logging.WARNING
+            if status >= 400
+            else logging.INFO
+        )
         self._log(request, status, start, rid, level)
         response.headers["X-Request-ID"] = rid
         return response
@@ -103,9 +111,24 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
         ip = request.client.host if request.client else "-"
         # path only: never the query string or body
         access_log.log(
-            level, "%s %s %s %dms user=%s ip=%s rid=%s", request.method, request.url.path, status, ms, uid or "-", ip, rid,
-            extra={"method": request.method, "path": request.url.path, "status": status, "ms": ms,
-                   "user": uid, "ip": ip, "rid": rid},
+            level,
+            "%s %s %s %dms user=%s ip=%s rid=%s",
+            request.method,
+            request.url.path,
+            status,
+            ms,
+            uid or "-",
+            ip,
+            rid,
+            extra={
+                "method": request.method,
+                "path": request.url.path,
+                "status": status,
+                "ms": ms,
+                "user": uid,
+                "ip": ip,
+                "rid": rid,
+            },
             exc_info=exc_info,
         )
 
@@ -118,8 +141,14 @@ def queue_audit_log(db: Session, action: str, actor: object | None, request_id: 
 @event.listens_for(Session, "after_commit")
 def _emit_committed(session: Session) -> None:
     for action, actor, request_id, summary in session.info.pop("audit_log", []):
-        audit_log.info("audit action=%s actor=%s request=%s summary=%s", action, actor or "-", request_id or "-", summary,
-                       extra={"action": action, "actor": actor, "request": request_id, "summary": summary})
+        audit_log.info(
+            "audit action=%s actor=%s request=%s summary=%s",
+            action,
+            actor or "-",
+            request_id or "-",
+            summary,
+            extra={"action": action, "actor": actor, "request": request_id, "summary": summary},
+        )
 
 
 @event.listens_for(Session, "after_rollback")

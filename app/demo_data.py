@@ -59,20 +59,36 @@ def _png(w: int, h: int, c1: tuple[int, int, int], c2: tuple[int, int, int]) -> 
     def chunk(t: bytes, d: bytes) -> bytes:
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
 
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
 
 
-def _attach(db: Session, req: PurchaseRequest, user: User, name: str, data: bytes, category: str,
-            line: LineItem | None = None) -> None:
+def _attach(
+    db: Session, req: PurchaseRequest, user: User, name: str, data: bytes, category: str, line: LineItem | None = None
+) -> None:
     s = get_settings()
     s.upload_dir.mkdir(parents=True, exist_ok=True)
     key = secrets.token_hex(16)
     (s.upload_dir / key).write_bytes(data)
     sha = hashlib.sha256(data).hexdigest()
     ctype = "image/png" if name.endswith(".png") else "application/pdf"
-    db.add(Attachment(request_id=req.id, line_item_id=line.id if line else None, category=category, filename=name,
-                      content_type=ctype, size_bytes=len(data), sha256=sha, storage_key=key, uploaded_by_id=user.id))
+    db.add(
+        Attachment(
+            request_id=req.id,
+            line_item_id=line.id if line else None,
+            category=category,
+            filename=name,
+            content_type=ctype,
+            size_bytes=len(data),
+            sha256=sha,
+            storage_key=key,
+            uploaded_by_id=user.id,
+        )
+    )
     wf.audit(db, req, user, "file_uploaded", f"Uploaded {name} ({category})", sha256=sha, size=len(data))
 
 
@@ -94,36 +110,75 @@ def create_demo_requests(db: Session) -> list[str]:
     sda.prime_contract = sda.prime_contract or "FA8750-24-C-0117"
     sda.dpas_rating = sda.dpas_rating or "DO-A7"
     sda.flowdown_clauses = sda.flowdown_clauses or (
-        "52.204-21 Basic Safeguarding; 252.204-7012 Safeguarding CDI; 52.204-25 (Section 889)")
+        "52.204-21 Basic Safeguarding; 252.204-7012 Safeguarding CDI; 52.204-25 (Section 889)"
+    )
     settings = wf.get_app_settings(db)
     if settings.threshold_amount is None:
         settings.threshold_amount = Decimal("25000")
 
     vendors = {}
-    for name, uei, size in [("Framework Computer", MARKER_UEI, "SB"), ("CDW Government", "DEMOCDWG0002", "LB"),
-                            ("Insight Public Sector", "DEMOINSP0003", "LB"),
-                            ("Bossier Office Supply", "DEMOBOSS0004", "WOSB")]:
+    for name, uei, size in [
+        ("Framework Computer", MARKER_UEI, "SB"),
+        ("CDW Government", "DEMOCDWG0002", "LB"),
+        ("Insight Public Sector", "DEMOINSP0003", "LB"),
+        ("Bossier Office Supply", "DEMOBOSS0004", "WOSB"),
+    ]:
         v = db.scalar(select(Vendor).where(Vendor.name == name))
         if v is None:
-            v = Vendor(name=name, uei=uei, business_size=size, sam_checked_on=date.today() - timedelta(days=3),
-                       sam_expires_on=date.today() + timedelta(days=250))
+            v = Vendor(
+                name=name,
+                uei=uei,
+                business_size=size,
+                sam_checked_on=date.today() - timedelta(days=3),
+                sam_expires_on=date.today() + timedelta(days=250),
+            )
             db.add(v)
         vendors[name] = v
     db.flush()
 
-    def make(title, who, ct, account, lines, category, project=None, need=21,  # type: ignore[no-untyped-def]
-             comp=CompetitionType.COMPETED, quotes=3, just="", services=False, location=0):
+    def make(
+        title,
+        who,
+        ct,
+        account,
+        lines,
+        category,
+        project=None,
+        need=21,  # type: ignore[no-untyped-def]
+        comp=CompetitionType.COMPETED,
+        quotes=3,
+        just="",
+        services=False,
+        location=0,
+    ):
         r = PurchaseRequest(
-            title=title, requestor=who, cost_type=ct, account=one(Account, account), project=project,
+            title=title,
+            requestor=who,
+            cost_type=ct,
+            account=one(Account, account),
+            project=project,
             location=None if services else locations[min(location, len(locations) - 1)],
-            need_by_date=date.today() + timedelta(days=need), category=one(PurchaseCategory, category),
-            competition_type=comp, quotes_received=quotes if comp == CompetitionType.COMPETED else None,
-            sole_source_justification=just, is_services=services, deliver_to_poc=who.display_name)
+            need_by_date=date.today() + timedelta(days=need),
+            category=one(PurchaseCategory, category),
+            competition_type=comp,
+            quotes_received=quotes if comp == CompetitionType.COMPETED else None,
+            sole_source_justification=just,
+            is_services=services,
+            deliver_to_poc=who.display_name,
+        )
         if services:
             r.pop_start, r.pop_end = date.today() + timedelta(days=14), date.today() + timedelta(days=380)
         for i, (desc, qty, uom, price, vendor) in enumerate(lines, 1):
-            r.lines.append(LineItem(position=i, description=desc, quantity=Decimal(qty), unit_of_measure=uom,
-                                    unit_price=Decimal(price), vendor=vendor))
+            r.lines.append(
+                LineItem(
+                    position=i,
+                    description=desc,
+                    quantity=Decimal(qty),
+                    unit_of_measure=uom,
+                    unit_price=Decimal(price),
+                    vendor=vendor,
+                )
+            )
         db.add(r)
         db.flush()
         wf.audit(db, r, who, "created", "Draft created (demo data)")
@@ -164,9 +219,18 @@ def create_demo_requests(db: Session) -> list[str]:
             pu.record_po_executed(db, r, rep, date.today())
 
     # 1. Closed: office supplies (indirect), received, invoiced and paid.
-    r1 = make("Toner and paper restock", users["requestor"], CostType.INDIRECT, "G&A Office Supplies",
-              [("HP 58A toner", "6", "EA", "142.50", "Bossier Office Supply"),
-               ("Copy paper, 10-ream case", "4", "CS", "54.99", "Bossier Office Supply")], "Office supplies", need=7)
+    r1 = make(
+        "Toner and paper restock",
+        users["requestor"],
+        CostType.INDIRECT,
+        "G&A Office Supplies",
+        [
+            ("HP 58A toner", "6", "EA", "142.50", "Bossier Office Supply"),
+            ("Copy paper, 10-ream case", "4", "CS", "54.99", "Bossier Office Supply"),
+        ],
+        "Office supplies",
+        need=7,
+    )
     wf.submit(db, r1, users["requestor"])
     approve(r1, "hr", "finance")
     order(r1, "Bossier Office Supply")
@@ -176,76 +240,174 @@ def create_demo_requests(db: Session) -> list[str]:
     wf.set_status(db, r1, users["finance"], RequestStatus.CLOSED, "Demo: files kept in shared drive", override=True)
 
     # 2. Ordered, partly received: laptops (direct, IT review, asset-tagged, small overrun).
-    r2 = make("16 Framework laptops for SDA lab", users["projlead"], CostType.DIRECT, "Direct Equipment",
-              [("Framework Laptop 13, 32GB / 1TB", "16", "EA", "4533.00", "Framework Computer"),
-               ("USB-C docking station", "16", "EA", "289.00", "Framework Computer")], "IT hardware", project=sda,
-              comp=CompetitionType.SOLE_SOURCE,
-              just="Must match the existing Framework fleet for spares, imaging and repairability.")
+    r2 = make(
+        "16 Framework laptops for SDA lab",
+        users["projlead"],
+        CostType.DIRECT,
+        "Direct Equipment",
+        [
+            ("Framework Laptop 13, 32GB / 1TB", "16", "EA", "4533.00", "Framework Computer"),
+            ("USB-C docking station", "16", "EA", "289.00", "Framework Computer"),
+        ],
+        "IT hardware",
+        project=sda,
+        comp=CompetitionType.SOLE_SOURCE,
+        just="Must match the existing Framework fleet for spares, imaging and repairability.",
+    )
     r2.submitted_by = users["requestor"]
     _attach(db, r2, users["projlead"], "framework-quote.pdf", quote, "Quote")
-    _attach(db, r2, users["projlead"], "laptop-front.png", _png(160, 120, (60, 110, 170), (220, 228, 238)),
-            PHOTO_CATEGORY, r2.lines[0])
-    _attach(db, r2, users["projlead"], "laptop-ports.png", _png(160, 120, (40, 60, 90), (200, 210, 225)),
-            PHOTO_CATEGORY, r2.lines[0])
-    _attach(db, r2, users["projlead"], "dock.png", _png(160, 120, (170, 90, 40), (240, 225, 205)),
-            PHOTO_CATEGORY, r2.lines[1])
+    _attach(
+        db,
+        r2,
+        users["projlead"],
+        "laptop-front.png",
+        _png(160, 120, (60, 110, 170), (220, 228, 238)),
+        PHOTO_CATEGORY,
+        r2.lines[0],
+    )
+    _attach(
+        db,
+        r2,
+        users["projlead"],
+        "laptop-ports.png",
+        _png(160, 120, (40, 60, 90), (200, 210, 225)),
+        PHOTO_CATEGORY,
+        r2.lines[0],
+    )
+    _attach(
+        db,
+        r2,
+        users["projlead"],
+        "dock.png",
+        _png(160, 120, (170, 90, 40), (240, 225, 205)),
+        PHOTO_CATEGORY,
+        r2.lines[1],
+    )
     wf.submit(db, r2, users["requestor"])
     approve(r2, "itsec", "proglead", "finance", "exec")
     order(r2, "Framework Computer", amount=str(r2.total + Decimal("3704.95")))
     pu.record_receipt(db, r2, users["projlead"], {r2.lines[0].id: Decimal("10")}, date.today(), note="6 on backorder")
-    pu.add_assets(db, r2, users["projlead"], r2.lines[0], "",
-                  [(f"ST-{1000 + i}", f"FW13-A{100 + i}") for i in range(10)], "Shreveport lab 2", True)
+    pu.add_assets(
+        db,
+        r2,
+        users["projlead"],
+        r2.lines[0],
+        "",
+        [(f"ST-{1000 + i}", f"FW13-A{100 + i}") for i in range(10)],
+        "Shreveport lab 2",
+        True,
+    )
     db.add(Note(request_id=r2.id, author_id=users["buyer"].id, body="Vendor confirmed remaining 6 ship by the 20th."))
 
     # 3. Approved, waiting for a Procurement Rep to accept it and assign the PR number.
-    r3 = make("Adobe Acrobat Pro licenses (annual)", users["requestor"], CostType.INDIRECT,
-              "OH-B Software Licensing Fees (Remote)",
-              [("Acrobat Pro, annual seat", "5", "EA", "239.88", "Insight Public Sector")],
-              "Software / SaaS / cloud service", comp=CompetitionType.EXISTING_AGREEMENT, need=10)
+    r3 = make(
+        "Adobe Acrobat Pro licenses (annual)",
+        users["requestor"],
+        CostType.INDIRECT,
+        "OH-B Software Licensing Fees (Remote)",
+        [("Acrobat Pro, annual seat", "5", "EA", "239.88", "Insight Public Sector")],
+        "Software / SaaS / cloud service",
+        comp=CompetitionType.EXISTING_AGREEMENT,
+        need=10,
+    )
     wf.submit(db, r3, users["requestor"])
     approve(r3, "itsec2", "hr", "finance")
 
     # 4. In approval, waiting on the Program Lead.
-    r4 = make("Spectrum analyzer rental, 3 months", users["requestor"], CostType.DIRECT, "Direct ODC",
-              [("Keysight N9020B rental", "3", "MO", "2150.00", "")], "Equipment (non-IT)", project=sda, need=30)
-    _attach(db, r4, users["requestor"], "analyzer.png", _png(160, 120, (40, 130, 90), (215, 235, 222)),
-            PHOTO_CATEGORY, r4.lines[0])
+    r4 = make(
+        "Spectrum analyzer rental, 3 months",
+        users["requestor"],
+        CostType.DIRECT,
+        "Direct ODC",
+        [("Keysight N9020B rental", "3", "MO", "2150.00", "")],
+        "Equipment (non-IT)",
+        project=sda,
+        need=30,
+    )
+    _attach(
+        db,
+        r4,
+        users["requestor"],
+        "analyzer.png",
+        _png(160, 120, (40, 130, 90), (215, 235, 222)),
+        PHOTO_CATEGORY,
+        r4.lines[0],
+    )
     wf.submit(db, r4, users["requestor"])
     approve(r4, "projlead")
 
     # 5. In approval, IT / Security review pending.
-    r5 = make("Network switches for COS facility", users["exec"], CostType.INDIRECT, "OH-A Accountable Assets",
-              [("Cisco Catalyst 9200L 48-port", "2", "EA", "6890.00", "CDW Government"),
-               ("SFP+ modules", "8", "EA", "185.00", "CDW Government")], "IT hardware", need=45, location=1)
+    r5 = make(
+        "Network switches for COS facility",
+        users["exec"],
+        CostType.INDIRECT,
+        "OH-A Accountable Assets",
+        [
+            ("Cisco Catalyst 9200L 48-port", "2", "EA", "6890.00", "CDW Government"),
+            ("SFP+ modules", "8", "EA", "185.00", "CDW Government"),
+        ],
+        "IT hardware",
+        need=45,
+        location=1,
+    )
     wf.submit(db, r5, users["exec"])
 
     # 6. Needs an approver: over everyone's approval limit in the HR / Executive group.
-    r6 = make("Conference booth, Space Symposium", users["requestor"], CostType.INDIRECT,
-              "Unallowable - Employee Morale Exp", [("10x10 booth package", "1", "LOT", "18500.00", "")],
-              "Training / conference / events", comp=CompetitionType.SOLE_SOURCE,
-              just="Only the event organizer sells booth space at this venue.", need=60)
+    r6 = make(
+        "Conference booth, Space Symposium",
+        users["requestor"],
+        CostType.INDIRECT,
+        "Unallowable - Employee Morale Exp",
+        [("10x10 booth package", "1", "LOT", "18500.00", "")],
+        "Training / conference / events",
+        comp=CompetitionType.SOLE_SOURCE,
+        just="Only the event organizer sells booth space at this venue.",
+        need=60,
+    )
     saved = (users["hr"].approval_limit, users["exec"].approval_limit)
     users["hr"].approval_limit = users["exec"].approval_limit = Decimal("15000")
     wf.submit(db, r6, users["requestor"])
     users["hr"].approval_limit, users["exec"].approval_limit = saved
 
     # 7. Returned to the requestor for changes.
-    r7 = make("Annual calibration services", users["projlead"], CostType.DIRECT, "Direct ODC",
-              [("Calibration of bench instruments", "1", "LOT", "8400.00", "")], "Services / subcontract",
-              project=sda, services=True)
+    r7 = make(
+        "Annual calibration services",
+        users["projlead"],
+        CostType.DIRECT,
+        "Direct ODC",
+        [("Calibration of bench instruments", "1", "LOT", "8400.00", "")],
+        "Services / subcontract",
+        project=sda,
+        services=True,
+    )
     wf.submit(db, r7, users["projlead"])
     step = next(s for s in r7.current_steps if s.state == StepState.PENDING)
     wf.decide(db, r7, step, users["proglead"], "return", "Please attach the vendor's scope of work and a second quote.")
 
     # 8. Draft, not yet submitted.
-    make("Whiteboards for training room", users["requestor"], CostType.INDIRECT, "G&A Office Supplies",
-         [("Magnetic whiteboard 6x4", "2", "EA", "389.00", "")], "Office supplies")
+    make(
+        "Whiteboards for training room",
+        users["requestor"],
+        CostType.INDIRECT,
+        "G&A Office Supplies",
+        [("Magnetic whiteboard 6x4", "2", "EA", "389.00", "")],
+        "Office supplies",
+    )
 
     # 9. Accepted, RFQ out and two quotes in, waiting on the Technical Lead's pick (HR steps 9-12).
-    r9 = make("Conference room AV upgrade", users["requestor"], CostType.INDIRECT, "OH-A Accountable Assets",
-              [("85-inch display with wall mount", "2", "EA", "4200.00", ""),
-               ("Ceiling microphone array", "1", "EA", "3900.00", ""),
-               ("Installation", "1", "LOT", "2600.00", "")], "Equipment (non-IT)", need=40)
+    r9 = make(
+        "Conference room AV upgrade",
+        users["requestor"],
+        CostType.INDIRECT,
+        "OH-A Accountable Assets",
+        [
+            ("85-inch display with wall mount", "2", "EA", "4200.00", ""),
+            ("Ceiling microphone array", "1", "EA", "3900.00", ""),
+            ("Installation", "1", "LOT", "2600.00", ""),
+        ],
+        "Equipment (non-IT)",
+        need=40,
+    )
     wf.submit(db, r9, users["requestor"])
     approve(r9, "hr", "finance")
     vet(r9, "CDW Government")
@@ -253,8 +415,15 @@ def create_demo_requests(db: Session) -> list[str]:
     _attach(db, r9, rep, f"RFQ-{r9.rfq_number}.pdf", quote, "RFQ")
     pu.update_rfq(db, r9, rep, date.today() - timedelta(days=6), date.today() - timedelta(days=1))
     pu.add_quote(db, r9, rep, "CDW Government", Decimal("14480.00"), date.today() - timedelta(days=2))
-    pu.add_quote(db, r9, rep, "Insight Public Sector", Decimal("15125.50"), date.today() - timedelta(days=1),
-                 "Includes 3-year on-site warranty")
+    pu.add_quote(
+        db,
+        r9,
+        rep,
+        "Insight Public Sector",
+        Decimal("15125.50"),
+        date.today() - timedelta(days=1),
+        "Includes 3-year on-site warranty",
+    )
 
     # Backdate so reports, ages and reminders look realistic.
     now = datetime.now(UTC)
@@ -273,22 +442,92 @@ def create_demo_requests(db: Session) -> list[str]:
                 st.pending_since = now - timedelta(days=min(days, 4))
 
     # Closed history in the old PR Log layout (fictional rows), as the history import would load it.
-    hdr = ["PR NO.", "PR DATE", "REQUESTOR (LAST NAME, FIRST NAME)", "PR TOTAL", "PO NO.", "FINAL ORDER AMOUNT",
-           "DIFFERENCE", "VENDOR", "BUSINESS SIZE CLASSIFICATION (LB/SB/SDB/WOSB/HZ/VO/SDVO)", "DESCRIPTION",
-           "PROGRAM NAME", "PROJECT NO.", "ACCOUNT NO.", "ORDER RECEIVED DATE(S)", "STATUS/NOTES",
-           "METHOD ORDERED BY", "CONFIRMATION NO.", "PROCESSED BY (PROCUREMENT REP LAST NAME)"]
+    hdr = [
+        "PR NO.",
+        "PR DATE",
+        "REQUESTOR (LAST NAME, FIRST NAME)",
+        "PR TOTAL",
+        "PO NO.",
+        "FINAL ORDER AMOUNT",
+        "DIFFERENCE",
+        "VENDOR",
+        "BUSINESS SIZE CLASSIFICATION (LB/SB/SDB/WOSB/HZ/VO/SDVO)",
+        "DESCRIPTION",
+        "PROGRAM NAME",
+        "PROJECT NO.",
+        "ACCOUNT NO.",
+        "ORDER RECEIVED DATE(S)",
+        "STATUS/NOTES",
+        "METHOD ORDERED BY",
+        "CONFIRMATION NO.",
+        "PROCESSED BY (PROCUREMENT REP LAST NAME)",
+    ]
     rows = [
-        ["D41-26", "3/12/26", "Requestor, Riley", "1840", "PO-26-0411", "1840", "0", "CDW Government", "LB",
-         "Docking stations (8)", "", "", "7050-500-100", "3/30/26", "Delivered to SHV.", "PO Form", "CDW-88812",
-         "Finance"],
-        ["D52-26", "4/20/26", "Lee, Jordan", "12600", "PO-26-0517", "13150", "550", "Keysight", "LB",
-         "Oscilloscope", "SDA", "240010.00.1001.AB.00", "5000-400-100", "5/28/26", "Price increase accepted by PM.",
-         "PO Form", "", "Finance"],
-        ["D63-26", "5/30/26", "Patel, Sam", "325", "", "325", "0", "Bossier Office Supply", "WOSB",
-         "Training room chairs", "", "", "8050-300-300", "6/4/26", "", "P-Card", "", "Finance"],
+        [
+            "D41-26",
+            "3/12/26",
+            "Requestor, Riley",
+            "1840",
+            "PO-26-0411",
+            "1840",
+            "0",
+            "CDW Government",
+            "LB",
+            "Docking stations (8)",
+            "",
+            "",
+            "7050-500-100",
+            "3/30/26",
+            "Delivered to SHV.",
+            "PO Form",
+            "CDW-88812",
+            "Finance",
+        ],
+        [
+            "D52-26",
+            "4/20/26",
+            "Lee, Jordan",
+            "12600",
+            "PO-26-0517",
+            "13150",
+            "550",
+            "Keysight",
+            "LB",
+            "Oscilloscope",
+            "SDA",
+            "240010.00.1001.AB.00",
+            "5000-400-100",
+            "5/28/26",
+            "Price increase accepted by PM.",
+            "PO Form",
+            "",
+            "Finance",
+        ],
+        [
+            "D63-26",
+            "5/30/26",
+            "Patel, Sam",
+            "325",
+            "",
+            "325",
+            "0",
+            "Bossier Office Supply",
+            "WOSB",
+            "Training room chairs",
+            "",
+            "",
+            "8050-300-300",
+            "6/4/26",
+            "",
+            "P-Card",
+            "",
+            "Finance",
+        ],
     ]
     buf = io.StringIO()
     csv.writer(buf).writerows([hdr, *rows])
     hi.apply_pr_log(db, read_table("demo-prlog.csv", buf.getvalue().encode()), users["finance"], "demo-prlog.csv")
     db.commit()
-    return ["created 9 demo requests (draft through closed, one with an RFQ out), 4 line photos and 3 imported history rows"]
+    return [
+        "created 9 demo requests (draft through closed, one with an RFQ out), 4 line photos and 3 imported history rows"
+    ]

@@ -87,8 +87,12 @@ def send_pending(db: Session) -> tuple[int, int]:
             except OSError as e:
                 # Can't reach, log in to, or use the mail server. Leave this and the rest queued.
                 m.last_error = f"Mail server unavailable: {type(e).__name__}: {e}"[:1000]
-                log.warning("mail server unavailable (%s: %s); %d message(s) stay queued",
-                            type(e).__name__, e, len(msgs) - sent - failed)
+                log.warning(
+                    "mail server unavailable (%s: %s); %d message(s) stay queued",
+                    type(e).__name__,
+                    e,
+                    len(msgs) - sent - failed,
+                )
                 db.commit()
                 break
             except Exception as e:

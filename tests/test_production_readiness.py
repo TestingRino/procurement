@@ -20,8 +20,17 @@ from tests.conftest import csrf_of, login
 
 ROOT = Path(__file__).resolve().parents[1]
 # The only routes an anonymous visitor may use.
-ANONYMOUS_OK = {"/health", "/healthz", "/health/deep", "/login", "/login/microsoft", "/auth/callback", "/dev-login",
-                "/signed-out", "/logout"}
+ANONYMOUS_OK = {
+    "/health",
+    "/healthz",
+    "/health/deep",
+    "/login",
+    "/login/microsoft",
+    "/auth/callback",
+    "/dev-login",
+    "/signed-out",
+    "/logout",
+}
 STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -31,8 +40,12 @@ def api_routes():
     from app import auth, main
     from app.web import admin, requests
 
-    routes = [r for router in (main.misc, auth.router, admin.router, requests.router) for r in router.routes
-              if isinstance(r, APIRoute)]
+    routes = [
+        r
+        for router in (main.misc, auth.router, admin.router, requests.router)
+        for r in router.routes
+        if isinstance(r, APIRoute)
+    ]
     assert len(routes) > 80, f"found only {len(routes)} routes: the inventory is not seeing the application"
     return routes
 
@@ -48,8 +61,11 @@ def test_the_inventory_sees_every_route_the_app_serves(client):
 
 
 def test_every_state_changing_route_enforces_csrf():
-    missing = [f"{sorted(r.methods)} {r.path}" for r in api_routes() if r.methods & STATE_CHANGING
-               and not any(d.dependency is verify_csrf for d in r.dependencies)]
+    missing = [
+        f"{sorted(r.methods)} {r.path}"
+        for r in api_routes()
+        if r.methods & STATE_CHANGING and not any(d.dependency is verify_csrf for d in r.dependencies)
+    ]
     assert not missing, f"These routes change state without the CSRF check: {missing}"
 
 
@@ -81,11 +97,22 @@ def test_every_admin_route_refuses_ordinary_users(client, users):
 
 def test_security_headers_are_on_every_kind_of_response(client, users):
     csrf = csrf_of(client.get("/dev-login").text)
-    samples = [client.get("/health"), client.get("/dev-login"), client.get("/"), client.get("/no-such-page"),
-               client.post("/login", data={}), client.post("/health"), client.get("/static/app.css")]
+    samples = [
+        client.get("/health"),
+        client.get("/dev-login"),
+        client.get("/"),
+        client.get("/no-such-page"),
+        client.post("/login", data={}),
+        client.post("/health"),
+        client.get("/static/app.css"),
+    ]
     login(client, users["requestor"])
-    samples += [client.get("/"), client.get("/admin"), client.get("/requests/99999999999999999999"),
-                client.post("/requests/new", data={"csrf_token": csrf})]
+    samples += [
+        client.get("/"),
+        client.get("/admin"),
+        client.get("/requests/99999999999999999999"),
+        client.post("/requests/new", data={"csrf_token": csrf}),
+    ]
     for r in samples:
         assert "default-src 'self'" in r.headers["content-security-policy"], r.request.url
         assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
@@ -98,7 +125,7 @@ def test_errors_never_show_stack_traces_or_internals(client, users):
     login(client, users["requestor"])
     for path in ("/requests/99999999999999999999", "/no-such-page", "/admin"):
         body = client.get(path).text
-        for leak in ("Traceback", "sqlalchemy", "psycopg", "File \"/", "sqlite3"):
+        for leak in ("Traceback", "sqlalchemy", "psycopg", 'File "/', "sqlite3"):
             assert leak not in body, (path, leak)
 
 
@@ -142,13 +169,17 @@ def test_only_the_proxy_is_published_and_third_party_images_are_pinned_by_digest
     assert "restart: unless-stopped" in services["app"] and "restart: unless-stopped" in services["mailer"]
     text = (ROOT / "deploy" / "compose.yml").read_text()
     assert "@sha256:" in text  # nginx pinned in the file; postgres pinned through PT_POSTGRES_IMAGE
-    assert re.search(r"^PT_POSTGRES_IMAGE=\S+@sha256:[0-9a-f]{64}$", (ROOT / "deploy" / ".env.example").read_text(), re.M)
+    assert re.search(
+        r"^PT_POSTGRES_IMAGE=\S+@sha256:[0-9a-f]{64}$", (ROOT / "deploy" / ".env.example").read_text(), re.M
+    )
 
 
 def test_the_environment_example_turns_on_production_logging():
     env = (ROOT / "deploy" / ".env.example").read_text()
     assert re.search(r"^PT_LOG_FORMAT=json$", env, re.M)
-    assert "PT_MAIL_FROM=" in env and not re.search(r"(PASSWORD|SECRET|TOKEN)=\S+", env), "no secret values in the example"
+    assert "PT_MAIL_FROM=" in env and not re.search(r"(PASSWORD|SECRET|TOKEN)=\S+", env), (
+        "no secret values in the example"
+    )
 
 
 # ---------------------------------------------------------------- the docs describe what the code does

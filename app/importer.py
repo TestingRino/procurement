@@ -36,8 +36,16 @@ PROJECT_COLUMNS: dict[str, list[str]] = {
     "program_name": ["program", "programname", "toplevelproject", "level1name", "contract", "contractname"],
     # Costpoint: only projects that allow charging should be selectable on a PR, so "Allow Charges"
     # (ALLOW_CHARGES_FL) counts as the active flag when there is no ACTIVE_FL column.
-    "active": ["active", "activefl", "activeflag", "status", "projectstatus", "allowcharges", "allowchargesfl",
-               "allowcharging"],
+    "active": [
+        "active",
+        "activefl",
+        "activeflag",
+        "status",
+        "projectstatus",
+        "allowcharges",
+        "allowchargesfl",
+        "allowcharging",
+    ],
     "project_lead_email": ["projectleademail", "projectmanageremail", "pmemail", "projectleadmail"],
     "program_lead_email": ["programleademail", "programmanageremail", "programleadmail"],
 }
@@ -154,8 +162,12 @@ def _find_header(rows: list[list[str]], aliases: dict[str, list[str]]) -> tuple[
 
 
 def plan_import(
-    db: Session, kind: str, rows: list[list[str]], *,
-    default_cost_type: CostType | None = None, deactivate_missing: bool = False,
+    db: Session,
+    kind: str,
+    rows: list[list[str]],
+    *,
+    default_cost_type: CostType | None = None,
+    deactivate_missing: bool = False,
 ) -> ImportPlan:
     if kind not in ("projects", "accounts"):
         raise ImportFileError("Choose projects or accounts.")
@@ -173,7 +185,7 @@ def plan_import(
     users_by_email = {u.email.lower(): u for u in db.scalars(select(User)).all()}
     changes: list[Change] = []
     seen: set[str] = set()
-    for n, r in enumerate(rows[hdr_idx + 1:], start=hdr_idx + 2):
+    for n, r in enumerate(rows[hdr_idx + 1 :], start=hdr_idx + 2):
         number, name = get(r, "number"), get(r, "name")
         if not number and not name:
             continue
@@ -190,9 +202,20 @@ def plan_import(
         active_raw = get(r, "active")
         active = _norm(active_raw) not in INACTIVE_VALUES if active_raw else True
         if kind == "projects":
-            changes.append(_plan_project(db, n, number, name, get(r, "program_name"), active,
-                                         get(r, "project_lead_email"), get(r, "program_lead_email"),
-                                         "program_name" in cols, users_by_email))
+            changes.append(
+                _plan_project(
+                    db,
+                    n,
+                    number,
+                    name,
+                    get(r, "program_name"),
+                    active,
+                    get(r, "project_lead_email"),
+                    get(r, "program_lead_email"),
+                    "program_name" in cols,
+                    users_by_email,
+                )
+            )
         else:
             ct_raw = _norm(get(r, "cost_type"))
             if ct_raw.startswith("d"):
@@ -202,7 +225,9 @@ def plan_import(
             elif default_cost_type is not None:
                 ct = default_cost_type
             else:
-                changes.append(Change("skip", number, name, [f"Cost type '{get(r, 'cost_type')}' is not Direct or Indirect."], n))
+                changes.append(
+                    Change("skip", number, name, [f"Cost type '{get(r, 'cost_type')}' is not Direct or Indirect."], n)
+                )
                 continue
             changes.append(_plan_account(db, n, number, name, ct, active))
 
@@ -230,7 +255,10 @@ def _plan_project(db, n, number, name, program, active, pl_email, gl_email, has_
         diffs.append(f"program: {p.program_name or '—'} → {program or '—'}")
     if p.is_active != active:
         diffs.append(f"active: {p.is_active} → {active}")
-    for label, email, current in (("project lead", pl_email, p.project_lead), ("program lead", gl_email, p.program_lead)):
+    for label, email, current in (
+        ("project lead", pl_email, p.project_lead),
+        ("program lead", gl_email, p.program_lead),
+    ):
         u = users.get(email.lower()) if email else None
         if u is not None and (current is None or current.id != u.id):
             diffs.append(f"{label}: {current.display_name if current else '—'} → {u.display_name}")
@@ -253,15 +281,19 @@ def _plan_account(db, n, number, name, ct, active):  # type: ignore[no-untyped-d
 
 
 def apply_import(
-    db: Session, kind: str, rows: list[list[str]], *,
-    default_cost_type: CostType | None = None, deactivate_missing: bool = False,
+    db: Session,
+    kind: str,
+    rows: list[list[str]],
+    *,
+    default_cost_type: CostType | None = None,
+    deactivate_missing: bool = False,
 ) -> ImportPlan:
     """Re-plan from the file (so the result matches the preview against current data) and write it.
     The caller audits and commits."""
     plan = plan_import(db, kind, rows, default_cost_type=default_cost_type, deactivate_missing=deactivate_missing)
     hdr_idx, cols = _find_header(rows, PROJECT_COLUMNS if kind == "projects" else ACCOUNT_COLUMNS)
     by_number = {}
-    for r in rows[hdr_idx + 1:]:
+    for r in rows[hdr_idx + 1 :]:
         i = cols["number"]
         if i < len(r) and r[i].strip() and r[i].strip() not in by_number:
             by_number[r[i].strip()] = r
@@ -300,7 +332,13 @@ def apply_import(
                 continue
             r = by_number[c.number]
             ct_raw = _norm(get(r, "cost_type"))
-            ct = CostType.DIRECT if ct_raw.startswith("d") else CostType.INDIRECT if ct_raw.startswith("i") else default_cost_type
+            ct = (
+                CostType.DIRECT
+                if ct_raw.startswith("d")
+                else CostType.INDIRECT
+                if ct_raw.startswith("i")
+                else default_cost_type
+            )
             a = db.scalar(select(Account).where(Account.cost_type == ct, Account.number == c.number))
             if a is None:
                 a = Account(cost_type=ct, number=c.number)
