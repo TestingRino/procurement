@@ -258,7 +258,7 @@ def test_logs_workbook_round_trips_through_pr_log_import(db, users):
     req.title = "=cmd|' /C calc'!A0"
     data = build_workbook(db)
     wb = load_workbook(io.BytesIO(data))
-    assert wb.sheetnames == ["FY27", "RFQ Log", "PO Log", "Receiving"]
+    assert wb.sheetnames == ["FY27", "RFQ Log", "PO Log", "Receiving", "Vendor register"]
     ws = wb["FY27"]
     assert [c.value for c in ws[2]] == PR_LOG_HEADERS
     assert ws["A3"].value == "007-27" and ws["C3"].value == "Requestor, Riley"

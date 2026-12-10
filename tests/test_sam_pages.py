@@ -88,3 +88,35 @@ def test_REQ_025_requestors_cannot_see_the_register(client, db, users):
     v = add(db, "Acme")
     login(client, users["requestor"])
     assert client.get(f"/admin/vendors/{v.id}").status_code == 403
+
+
+def test_REQ_027_export_has_the_vendor_register(db, users, monkeypatch):
+    import io
+
+    from openpyxl import load_workbook
+
+    from app.logs import build_workbook
+    from app.sam import register
+
+    demo_mode(monkeypatch)
+    v = add(db, "Summit Electronics", uei="DEMO00000004")
+    register.run_check(db, v, users["buyer"])
+    db.commit()
+    ws = load_workbook(io.BytesIO(build_workbook(db)))["Vendor register"]
+    row = next(r for r in ws.iter_rows(min_row=3, values_only=True) if r[0] == "Summit Electronics")
+    assert row[5] == "Flag" and "exclusion" in row[6] and row[9] == "Yes" and row[10] == 1
+
+
+def test_REQ_027_file_check_covers_vendor_evidence(db, users, monkeypatch):
+    from app.sam import register
+    from app.storage import path_for, verify_attachments
+
+    demo_mode(monkeypatch)
+    v = add(db, "Cedar Ridge", uei="DEMO00000001")
+    check = register.run_check(db, v, users["buyer"])
+    db.commit()
+    checked, problems, orphans = verify_attachments(db)
+    assert (checked, problems, orphans) == (3, [], [])
+    path_for(check.evidence[0]["key"]).write_bytes(b"{}")
+    _, problems, _ = verify_attachments(db)
+    assert len(problems) == 1 and f"SAM.gov check {check.id} 'entity.json'" in problems[0]

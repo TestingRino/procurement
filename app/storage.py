@@ -96,37 +96,20 @@ def save_bytes(data: bytes) -> tuple[str, int, str]:
 def verify_attachments(db, *, quick: bool = False) -> tuple[int, list[str], list[str]]:  # type: ignore[no-untyped-def]
     """Check every stored file against its database row. Returns (files checked, problems, orphans).
 
-    Problems: the file is missing, its size differs, or (unless `quick`) its SHA-256 differs from the one
-    recorded at upload. Soft-deleted attachments are checked too: the app keeps those files for the audit
-    file. Orphans are files in the upload folder that no attachment row refers to: harmless leftovers
-    (for example a file saved just after a backup's database dump), reported for information."""
-    from sqlalchemy import select
-
-    from app.models import Attachment
-
+    Files are request attachments and the evidence saved by SAM.gov vendor checks. Problems: the file is
+    missing, its size differs, or (unless `quick`) its SHA-256 differs from the one recorded when it was
+    saved. Soft-deleted attachments are checked too: the app keeps those files for the audit file. Orphans
+    are files in the upload folder that nothing refers to: harmless leftovers (for example a file saved
+    just after a backup's database dump), reported for information."""
     problems: list[str] = []
     known: set[str] = set()
     checked = 0
-    for a in db.scalars(select(Attachment).order_by(Attachment.id)):
-        known.add(a.storage_key)
-        label = f"attachment {a.id} '{a.filename}' (request {a.request_id})"
-        try:
-            path = path_for(a.storage_key)
-        except ValueError:
-            problems.append(f"{label}: invalid storage key")
-            continue
-        checked += 1
-        if not path.is_file():
-            problems.append(f"{label}: file is MISSING from storage")
-        elif path.stat().st_size != a.size_bytes:
-            problems.append(f"{label}: size is {path.stat().st_size}, expected {a.size_bytes}")
-        elif not quick:
-            digest = hashlib.sha256()
-            with path.open("rb") as f:
-                while chunk := f.read(1024 * 1024):
-                    digest.update(chunk)
-            if digest.hexdigest() != a.sha256:
-                problems.append(f"{label}: checksum does not match what was uploaded (file changed or damaged)")
+    for label, key, size, sha in _stored_files(db):
+        known.add(key)
+        problem = _check_file(key, size, sha, quick)
+        checked += problem != "invalid storage key"
+        if problem:
+            problems.append(f"{label}: {problem}")
     folder = get_settings().upload_dir
     orphans = (
         sorted(p.name for p in folder.iterdir() if p.is_file() and not p.name.startswith(".") and p.name not in known)
@@ -134,6 +117,38 @@ def verify_attachments(db, *, quick: bool = False) -> tuple[int, list[str], list
         else []
     )
     return checked, problems, orphans
+
+
+def _stored_files(db):  # type: ignore[no-untyped-def]
+    """(label, storage key, size, sha256) for every file the database refers to."""
+    from sqlalchemy import select
+
+    from app.models import Attachment, VendorCheck
+
+    for a in db.scalars(select(Attachment).order_by(Attachment.id)):
+        yield f"attachment {a.id} '{a.filename}' (request {a.request_id})", a.storage_key, a.size_bytes, a.sha256
+    for c in db.scalars(select(VendorCheck).order_by(VendorCheck.id)):
+        for e in c.evidence:
+            yield f"SAM.gov check {c.id} '{e['name']}' (vendor {c.vendor_id})", e["key"], e["size"], e["sha256"]
+
+
+def _check_file(key: str, size: int, sha: str, quick: bool) -> str:
+    """What is wrong with one stored file, or "" when it matches."""
+    try:
+        path = path_for(key)
+    except ValueError:
+        return "invalid storage key"
+    if not path.is_file():
+        return "file is MISSING from storage"
+    if path.stat().st_size != size:
+        return f"size is {path.stat().st_size}, expected {size}"
+    if quick:
+        return ""
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1024 * 1024):
+            digest.update(chunk)
+    return "" if digest.hexdigest() == sha else "checksum does not match what was uploaded (file changed or damaged)"
 
 
 def path_for(key: str) -> Path:

@@ -5,6 +5,7 @@ The tracker is the system of record; this export is for anyone who still works f
   existing PR Log, so the file can be read back by the PR Log importer.
 - RFQ Log, PO Log and Receiving sheets. Their columns are provisional until the sample RFQ and PO
   logs (attachments 6 and 9) are provided.
+- Vendor register: each vendor's SAM.gov status and latest check (procedure step 8).
 """
 
 from __future__ import annotations
@@ -17,10 +18,10 @@ from decimal import Decimal
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import PurchaseRequest, Receipt, full_loading
+from app.models import PurchaseRequest, Receipt, Vendor, VendorCheck, full_loading
 
 PR_LOG_HEADERS = [
     "PR NO.",
@@ -275,6 +276,32 @@ def build_workbook(db: Session) -> bytes:
         date_cols=(4,),
     )
 
+    _vendor_register(db, wb)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+VENDOR_HEADERS = [
+    "VENDOR", "UEI", "CAGE", "ACTIVE", "BUSINESS SIZE", "SAM.GOV RESULT", "REASONS",
+    "LAST CHECKED", "REGISTRATION EXPIRES", "MARKED EXCLUDED", "CHECKS ON FILE",
+]  # fmt: skip
+
+
+def _vendor_register(db: Session, wb: Workbook) -> None:
+    counts = dict(
+        db.execute(select(VendorCheck.vendor_id, func.count()).group_by(VendorCheck.vendor_id)).tuples().all()
+    )
+    vendors = db.scalars(select(Vendor).order_by(Vendor.is_active.desc(), Vendor.name)).all()
+    rows = [
+        [
+            v.name, v.uei, v.cage, "Yes" if v.is_active else "No", v.business_size, v.sam_result,
+            "; ".join(v.sam_reasons.splitlines()), v.sam_checked_on, v.sam_expires_on,
+            "Yes" if v.sam_excluded else "No", counts.get(v.id, 0),
+        ]
+        for v in vendors
+    ]  # fmt: skip
+    _sheet(
+        wb, "Vendor register", "VENDOR REGISTER (SAM.GOV)", VENDOR_HEADERS, rows,
+        [30, 14, 8, 8, 24, 12, 50, 12, 12, 10, 10], date_cols=(7, 8),
+    )  # fmt: skip
