@@ -27,10 +27,12 @@ APP_ROLE = "pt_app"
 POSTGRES_UP = [
     f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {APP_ROLE}",
     f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {APP_ROLE}",
-    # The history can be read and added to, never changed or emptied; the schema version is the owner's.
+    # The history can be read and added to, never changed or emptied. The schema version is the owner's;
+    # the app only reads it (the deep health check compares it with the code's migration head).
     f"REVOKE ALL ON audit_events FROM {APP_ROLE}",
     f"GRANT SELECT, INSERT ON audit_events TO {APP_ROLE}",
     f"REVOKE ALL ON alembic_version FROM {APP_ROLE}",
+    f"GRANT SELECT ON alembic_version TO {APP_ROLE}",
     # Tables and sequences that later migrations create get the same data rights.
     f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {APP_ROLE}",
     f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {APP_ROLE}",
