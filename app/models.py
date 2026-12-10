@@ -287,6 +287,10 @@ class Vendor(Base):
     # Date someone last confirmed in SAM.gov that the vendor is not excluded (debarred/suspended).
     sam_checked_on: Mapped[date | None] = mapped_column(Date)
     sam_excluded: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Latest automatic SAM.gov check (app/sam/register.py): "Clear", "Review" or "Flag" ("" = never run),
+    # with its reasons one per line. The full history is in vendor_checks.
+    sam_result: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    sam_reasons: Mapped[str] = mapped_column(Text, default="", server_default="")
     notes: Mapped[str] = mapped_column(Text, default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -346,6 +350,12 @@ class AppSetting(Base):
     price_analysis_threshold: Mapped[Decimal | None] = mapped_column(MONEY, default=Decimal("10000"))
     # A vendor's SAM.gov exclusion check must be at most this many days old when ordering.
     sam_check_max_age_days: Mapped[int] = mapped_column(Integer, default=30)
+    # Automatic SAM.gov checks: registrations expiring within this many days get Review; the daily run
+    # re-checks vendors whose last check is this many days old; at most this many checks a day (each
+    # costs 2-3 of the API key's daily requests).
+    sam_expiry_warn_days: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
+    sam_recheck_days: Mapped[int] = mapped_column(Integer, default=25, server_default="25")
+    sam_daily_check_limit: Mapped[int] = mapped_column(Integer, default=300, server_default="300")
 
     threshold_group: Mapped[ApprovalGroup | None] = relationship(foreign_keys=[threshold_group_id])
     po_review_group: Mapped[ApprovalGroup | None] = relationship(foreign_keys=[po_review_group_id])
@@ -871,3 +881,7 @@ def full_loading() -> tuple:
         selectinload(PurchaseRequest.po_reviewed_by),
         selectinload(PurchaseRequest.po_prepared_by),
     )
+
+
+# Tables defined beside the code that owns them; imported here so every caller of app.models sees them.
+from app.sam.models import VendorCheck  # noqa: E402, F401

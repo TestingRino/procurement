@@ -72,6 +72,12 @@ class Settings(BaseSettings):
     health_min_free_mb: int = 500  # upload volume
     health_min_free_pct: int = 5
 
+    # SAM.gov vendor checks (app/sam/register.py). The key comes from a user with a role in the company's
+    # SAM.gov entity registration (1,000 requests a day). Without a key, checks are recorded by hand.
+    sam_api_key: str = Field(default="", repr=False)
+    sam_api_host: str = "api.sam.gov"  # api-alpha.sam.gov is SAM.gov's test system (needs an alpha key)
+    sam_demo: bool = False  # answer from fictional data instead of SAM.gov (demos and staging only)
+
     @property
     def allowed_extensions(self) -> set[str]:
         return {e.strip().lower() for e in self.upload_allowed_extensions.split(",") if e.strip()}
@@ -131,6 +137,8 @@ class Settings(BaseSettings):
                 problems.append("PT_BASE_URL must be https:// in production")
             if self.database_url.startswith("sqlite"):
                 problems.append("PT_DATABASE_URL must point at PostgreSQL in production")
+            if self.sam_demo:
+                problems.append("PT_SAM_DEMO answers vendor checks from fictional data; production checks SAM.gov")
             if not (self.oidc_authority and self.oidc_client_id and self.oidc_client_secret):
                 problems.append("PT_OIDC_AUTHORITY, PT_OIDC_CLIENT_ID and PT_OIDC_CLIENT_SECRET are required")
             if problems:
