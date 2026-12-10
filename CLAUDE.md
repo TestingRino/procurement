@@ -27,9 +27,9 @@ $P -m uvicorn app.main:app --reload               # dev login, SQLite
 | Component | Path | Responsibility |
 |---|---|---|
 | Approvals and status | `app/workflow.py` | every approval and status change, audited, emails queued in the same transaction |
-| Purchasing | `app/purchasing.py` | buyer queue, order checks, receipts, invoices, assets, closeout |
+| Purchasing | `app/purchasing/` | buyer, order checks (`ordering`), procedure steps 6-15 (`procedure`), receipts to closeout (`fulfilment`), panel and stage (`views`) |
 | Models | `app/models.py`, `migrations/` | schema; Alembic migrations reviewed by hand |
-| Web | `app/web/` | routes only; never set `status` or step `state` directly |
+| Web | `app/web/`, `app/web/admin/` (one module per admin section) | routes only; never set `status` or step `state` directly |
 | Imports | `app/importer.py`, `app/history_import.py` | Deltek lists, historic PR Log, Excel PR forms |
 | Worker | `app/cli.py` | mailer loop, reminders and escalations |
 
@@ -53,7 +53,7 @@ $P -m uvicorn app.main:app --reload               # dev login, SQLite
 - `ruff format` + `ruff check` only; never Black or isort.
 - Google-style docstrings on new public functions; type hints on all new functions.
 - Conventional commits; atomic changes.
-- Follow `docs/PROJECT-RULES.md` (state changes through `workflow.py`/`purchasing.py`, `Decimal` money, UTC, strict CSP, pinned dependencies).
+- Follow `docs/PROJECT-RULES.md` (state changes through `app/workflow.py` / `app/purchasing/`, `Decimal` money, UTC, strict CSP, pinned dependencies).
 
 ### Decision gates (ask first)
 

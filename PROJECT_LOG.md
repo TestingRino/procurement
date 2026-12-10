@@ -12,6 +12,8 @@
 - Added `CLAUDE.md`, this log and `CHANGELOG.md`.
 - Found: the merge gate refused any changed file over 500 lines or touched function over 20 lines, even with operator approval. After formatting, 7 files are over 500 lines and 99 functions are over 20. The operator is turning those hard limits into guidelines across the workspace tooling, rather than conforming the whole codebase first (D15, no).
 - `ruff format` over the whole repo, one commit (97b53c6): 46 files, no behaviour change.
+- `app/web/admin.py` (1,638 lines) split into the `app/web/admin/` package, one module per section on one shared router (b3da209). The same 86 routes, handlers and dependencies; all 63 functions identical apart from four helper renames.
+- `app/purchasing.py` (808 lines) split into the `app/purchasing/` package (`common`, `procedure`, `ordering`, `fulfilment`, `views`); the package re-exports every public name, so callers are unchanged. All 31 functions identical apart from three renames (`effective_status`, `require_procurement`, `require_working` lose their underscore). 214 passed, 3 skipped; purchasing coverage 90%.
 
 ---
 

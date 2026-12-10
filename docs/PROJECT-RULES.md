@@ -9,7 +9,7 @@ the corporate boundary.
 
 ## Rules
 - **No secrets in the repo**, including examples and tests. Runtime secrets come from `deploy/secrets/` on the server.
-- **Every state change goes through `app/workflow.py` (approvals, status) or `app/purchasing.py`
+- **Every state change goes through `app/workflow.py` (approvals, status) or `app/purchasing/`
   (buyer, receipts, invoices, assets, closeout)** so that it is audited and its emails are
   queued in the same transaction. Routes never set `status` or step `state` directly.
 - **Cost increases:** compare `approval_amount` against `tolerance_limit()`; never against the

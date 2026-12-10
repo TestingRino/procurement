@@ -1,6 +1,6 @@
 """Approval workflow: who approves, in what order, and what each action does.
 
-All state changes go through this module (approvals) or app/purchasing.py (ordering,
+All state changes go through this module (approvals) or app/purchasing/ (ordering,
 receiving, invoices, closeout) so that every change is audited and every notification is
 queued in the same database transaction. Callers commit.
 
@@ -1048,7 +1048,7 @@ def set_delegation(db: Session, user: User, delegate: User | None, until: date |
 
 ADMIN_STATUS_MOVES: dict[RequestStatus, set[RequestStatus]] = {
     RequestStatus.APPROVED: {RequestStatus.ORDERED, RequestStatus.CANCELLED},
-    # Received happens when the requestor confirms receipt of every line (app/purchasing.py).
+    # Received happens when the requestor confirms receipt of every line (app/purchasing/fulfilment.py).
     RequestStatus.ORDERED: {RequestStatus.CANCELLED},
     RequestStatus.RECEIVED: {RequestStatus.CLOSED},
     RequestStatus.CLOSED: {RequestStatus.RECEIVED},

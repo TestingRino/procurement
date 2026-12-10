@@ -88,7 +88,7 @@ def set_vendor(
     req = load_request(db, req_id, lock=True)
 
     def go() -> None:
-        purchasing._require_working(user, req)
+        purchasing.require_working(user, req)
         v = db.get(Vendor, opt_int(vendor_id)) if opt_int(vendor_id) else None
         if v is None:
             raise wf.WorkflowError("Choose a vendor (add new ones under Vendors first).")
