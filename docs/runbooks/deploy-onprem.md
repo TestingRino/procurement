@@ -29,6 +29,8 @@ Fill this in before you start. None of it is secret, so it can go in the change 
 | Internal Git mirror URL of this repo | GitLab inside the boundary | 5 |
 | Corporate TLS-inspection CA bundle, if outbound HTTPS is inspected | `.pem` file | 5 |
 | Change ticket number | `CHG-####` | 2 |
+| SAM.gov API key (optional, for automatic vendor checks) | from a user with a role in the company's SAM.gov registration: SAM.gov → Account Details → Public API Key (1,000 requests a day) | 6 |
+| Outbound HTTPS from the VM to `api.sam.gov` and `sam.gov`, not TLS-inspected (only with an API key) | firewall / proxy request | 6 |
 
 ## 1. Register the app in Entra ID (GCC High)
 
@@ -140,6 +142,10 @@ Edit `secrets/app_secrets.sh` and fill in:
 - `PT_SESSION_SECRET`: generate it with the command in the file's comment
 - `PT_OIDC_CLIENT_SECRET`: the value from step 1.4
 - the SMTP login, if your relay needs one
+- `PT_SAM_API_KEY`, if you have one. Without it, vendors are checked in SAM.gov by hand. The
+  `app` and `mailer` containers call `https://api.sam.gov` directly. The image does not trust a
+  TLS-inspection CA at run time, so exempt `*.sam.gov` from inspection, or the checks fail
+  (each is recorded as "lookup failed" and the vendor stays due).
 
 Then make it read-only:
 
@@ -201,15 +207,17 @@ default routing.
    rating (if rated) and flowdown clauses.
 10. **Reference data → Accounts:** tick "Asset-tagged" on accounts whose purchases must be tagged.
 11. **Users:** set approval limits for anyone with a spending-authority limit.
-12. **Vendors:** add your regular vendors with UEI, CAGE and business size, and record today's
-    SAM.gov exclusion check.
+12. **Vendors:** add your regular vendors with UEI, CAGE and business size. With an API key, press
+    **Check SAM.gov** on each (or run `dc exec app python -m app.cli sam-check --due`); without
+    one, record today's SAM.gov exclusion check by hand. Under **SAM.gov check settings**, check
+    the expiry warning (30 days), the re-check age (25 days) and the daily check limit (300).
 
 13. **Import → PR Log:** upload the current PRLog.xlsx to bring in existing PRs and history.
     Review the preview: who becomes a placeholder, and which projects, accounts and vendors are
     new. Then apply. Afterwards, on the Users page, set real emails for the placeholders.
 
-The `mailer` container also sends approval reminders and escalations once an hour. No extra
-scheduled job is needed.
+The `mailer` container also sends approval reminders and escalations once an hour and, with an
+API key, re-checks vendors in SAM.gov when they are due. No extra scheduled job is needed.
 
 ## 10. Smoke test
 

@@ -28,10 +28,11 @@ $P -m uvicorn app.main:app --reload               # dev login, SQLite
 |---|---|---|
 | Approvals and status | `app/workflow.py` | every approval and status change, audited, emails queued in the same transaction |
 | Purchasing | `app/purchasing/` | buyer, order checks (`ordering`), procedure steps 6-15 (`procedure`), receipts to closeout (`fulfilment`), panel and stage (`views`) |
+| Vendor register | `app/sam/` | SAM.gov client and rules copied from vendor-check (`sam`, `assess`, `demo`), checks and evidence (`register`), `VendorCheck` (`models`) |
 | Models | `app/models.py`, `migrations/` | schema; Alembic migrations reviewed by hand |
 | Web | `app/web/`, `app/web/admin/` (one module per admin section) | routes only; never set `status` or step `state` directly |
 | Imports | `app/importer.py`, `app/history_import.py` | Deltek lists, historic PR Log, Excel PR forms |
-| Worker | `app/cli.py` | mailer loop, reminders and escalations |
+| Worker | `app/cli.py` | mailer loop, reminders and escalations, SAM.gov re-checks; `sam-check` command |
 
 ## Testing
 
@@ -67,5 +68,5 @@ $P -m uvicorn app.main:app --reload               # dev login, SQLite
 
 ## Common patterns
 
-- **SAM.gov checks report, people decide.** A Clear, Review or Flag result prompts a person. During the pilot every result can be overridden with a recorded reason (`PROJECT_LOG.md` § Decisions, 2026-12-10).
+- **SAM.gov checks report, people decide.** A Clear, Review or Flag result prompts a person. During the pilot every result can be overridden with a recorded reason (`PROJECT_LOG.md` § Decisions, 2026-12-10). Tests use the demo data (`PT_SAM_DEMO` or `app.sam.demo.getter`) and never call SAM.gov; the API key is scrubbed from everything saved.
 - **No corporate names, emails or real contract numbers in tracked files.** The repo is published. Use `example.com` and obviously fictional identifiers.

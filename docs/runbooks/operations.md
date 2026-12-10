@@ -12,7 +12,7 @@ Shorthand used below: `dc` means `docker compose`.
 |---|---|---|
 | `db` | PostgreSQL 16 (data in the `pgdata` volume) | `pg_isready` |
 | `app` | The web app (uploads in the `uploads` volume). Runs database migrations when it starts | image health check on `/healthz` |
-| `mailer` | Sends queued email every 30 s and approval reminders hourly | `python -m app.cli health --only database,mail` |
+| `mailer` | Sends queued email every 30 s and approval reminders hourly; with a SAM.gov API key, re-checks vendors that are due | `python -m app.cli health --only database,mail` |
 | `proxy` | nginx: TLS on port 443, the only published port | checked from outside by `scripts/verify_deployment.py` |
 
 Where to look first: **Admin → Status** in the app, then `dc ps`, then `dc logs --since 30m <container>`.
@@ -30,6 +30,7 @@ What the alerts mean: [monitoring.md](monitoring.md).
 | Make someone an admin | In Entra ID: assign the `Procurement.Admin` or `Finance.Admin` app role. It takes effect at their next sign-in |
 | See what was sent | Admin → Email |
 | Check files against their checksums | `dc exec app python -m app.cli verify-files` (add `--quick` for existence and size only) |
+| Check a vendor in SAM.gov now | Admin → Vendors → **Check SAM.gov**, or `dc exec app python -m app.cli sam-check --vendor <id>` (`--due` for every vendor due a check). Exit code 1 means a result needs a look |
 
 ## Backups
 
@@ -96,6 +97,7 @@ that changes the database, and every quarter. Add the result to the log at the e
 | Database password | the server's `db_password` secret and the `db` role | Change the role password in PostgreSQL (`ALTER ROLE`), update the secret file, `dc up -d app mailer` |
 | Entra client secret (`PT_OIDC_CLIENT_SECRET`) | Entra app registration and the server's secrets file | Entra secrets expire (6–24 months). Create the new one first, update the secrets file, `dc restart app`, then delete the old. **Put the expiry date in your calendar** |
 | SMTP credentials | secrets file, if your relay needs a login | Update, `dc restart mailer` |
+| SAM.gov API key (`PT_SAM_API_KEY`) | SAM.gov Account Details and the server's secrets file | Generate the new key in SAM.gov (the old one stops working), update the secrets file, `dc up -d app mailer`, then **Check SAM.gov** on one vendor. Find out from SAM.gov whether the key expires and put the date in your calendar |
 | TLS certificate | the server's tls folder | Replace the certificate and key, `dc restart proxy`, run the verifier (it reports days left) |
 
 Never paste a secret into a ticket, chat or the repository. If one is exposed, rotate it immediately.
@@ -117,6 +119,7 @@ with the reason.
 | Error page with a reference | A bug or a bad input | `dc logs app \| grep <reference>` gives the exact request and the traceback; send both to the developer |
 | "Someone else is changing this request" | Two people acted at the same moment | Wait a few seconds and try again |
 | Uploads fail | The upload volume is full | `df -h`; free space; the `uploads` check tells you |
+| SAM.gov checks show "lookup failed" | The key is wrong or expired, SAM.gov is down, the firewall blocks `api.sam.gov`, or TLS inspection | Vendor History shows the HTTP status. `dc logs --since 1h mailer`. The daily run stops at the first failure and tries again in an hour; until it works, check vendors by hand |
 | Status shows `database` failing after an upgrade | The new image did not migrate | `dc logs app`; `dc restart app` |
 
 ## Protecting the audit history

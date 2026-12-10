@@ -13,6 +13,10 @@
 - `ruff format` over the whole repo, one commit (97b53c6): 46 files, no behaviour change. After formatting, 7 files are over 500 lines and 99 functions over 20; these are guidelines, met as code is touched.
 - `app/web/admin.py` (1,638 lines) split into the `app/web/admin/` package, one module per section on one shared router (b3da209). The same 86 routes, handlers and dependencies; all 63 functions identical apart from four helper renames.
 - `app/purchasing.py` (808 lines) split into the `app/purchasing/` package (`common`, `procedure`, `ordering`, `fulfilment`, `views`); the package re-exports every public name, so callers are unchanged. All 31 functions identical apart from three helpers losing their underscore (`effective_status`, `require_procurement`, `require_working`). 214 passed, 3 skipped; purchasing coverage 90%.
+- SAM.gov vendor register (branch `feat/sam-register`, REQ-020 to REQ-028). `app/sam/` holds the vendor-check client and rules (copied, plus a guard: the live getter fetches only https sam.gov URLs, because the PDF link comes from the API response). Each check is a `vendor_checks` row with its evidence in upload storage; append-only is enforced by the app, and every check also writes an audit event, which the database protects. Migration 0008.
+- Order gate: Review and Flag both need the override with a reason, one control rather than two. A vendor marked excluded or with an expired registration, previously a hard block, is now overridable too (pilot decision below). The automated security review flagged this; it stands for the pilot.
+- Daily re-check runs in the mail worker: a few vendors per pass, within the daily limit, stopping at the first failed lookup.
+- Open: the app and mailer containers need outbound HTTPS to `*.sam.gov` without TLS inspection (runbook step 6); `PT_SAM_API_HOST` and `PT_SAM_DEMO` are not yet in `deploy/.env.example`; the SAM.gov key's lifetime is unknown.
 
 ---
 

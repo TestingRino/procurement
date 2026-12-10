@@ -3,3 +3,4 @@ export PT_SESSION_SECRET=''     # python3 -c "import secrets; print(secrets.toke
 export PT_OIDC_CLIENT_SECRET='' # Entra app registration -> Certificates & secrets
 export PT_SMTP_USERNAME=''
 export PT_SMTP_PASSWORD=''
+export PT_SAM_API_KEY=''      # optional: SAM.gov -> Account Details -> Public API Key, from a user with a role in the company's registration
