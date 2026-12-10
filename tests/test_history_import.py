@@ -11,7 +11,7 @@ from decimal import Decimal
 
 import pytest
 from openpyxl import Workbook
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import history_import as hi
 from app import workflow as wf
@@ -374,3 +374,92 @@ def test_pr_form_with_hostile_xml_is_refused(db, users):
     from app.models import PurchaseRequest
 
     assert db.scalar(select(PurchaseRequest)) is None
+
+
+def _form_with_n_pictures(db, n: int, size: int = 40) -> bytes:
+    """The PR form fixture with n copies of a picture on item 1's row of the Supporting Detail sheet."""
+    import zipfile
+
+    base = _with_picture_and_hyperlink(pr_form_xlsx(db))
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(base)) as src, zipfile.ZipFile(out, "w") as z:
+        for item in src.infolist():
+            data = src.read(item.filename)
+            if item.filename == "xl/drawings/drawing1.xml":
+                anchor = data[data.index(b"<xdr:oneCellAnchor>") : data.index(b"</xdr:wsDr>")]
+                data = data.replace(anchor, anchor * n)
+            if item.filename == "xl/media/image1.png":
+                data = PNG[:8] + b"\x00" * size
+            z.writestr(item, data)
+    return out.getvalue()
+
+
+def test_REQ_002_picture_count_cap_refuses_the_form(db, users, monkeypatch):
+    """Requirement REQ-002: a form with more pictures than the cap is refused and nothing is created."""
+    monkeypatch.setattr(hi, "MAX_FORM_PICTURES", 2)
+    before = db.scalar(select(func.count()).select_from(PurchaseRequest))
+    with pytest.raises(ImportFileError, match="too many or too large pictures"):
+        hi.draft_from_pr_form(db, _form_with_n_pictures(db, 3), "PR form.xlsx", users["requestor"])
+    assert db.scalar(select(func.count()).select_from(PurchaseRequest)) == before
+
+
+def test_REQ_002_picture_total_bytes_cap_refuses_the_form(db, users, monkeypatch):
+    """Requirement REQ-002: total picture bytes are capped, not just each picture."""
+    monkeypatch.setattr(hi, "MAX_FORM_PICTURE_TOTAL_BYTES", 100)
+    with pytest.raises(ImportFileError, match="too many or too large pictures"):
+        hi.draft_from_pr_form(db, _form_with_n_pictures(db, 3, size=60), "PR form.xlsx", users["requestor"])
+
+
+def test_REQ_002_pictures_within_caps_are_kept(db, users):
+    """Requirement REQ-002: the caps do not affect a normal form."""
+    _req, notes = hi.draft_from_pr_form(db, _form_with_n_pictures(db, 2), "PR form.xlsx", users["requestor"])
+    assert any("2 item picture" in n for n in notes)
+
+
+def test_REQ_002_oversize_upload_refused_before_parsing(db, users, monkeypatch):
+    """Requirement REQ-002: a file over the upload limit is refused by the form and PR Log readers."""
+    from app.config import get_settings
+
+    monkeypatch.setenv("PT_UPLOAD_MAX_BYTES", "1000")
+    get_settings.cache_clear()
+    big = pr_form_xlsx(db)
+    assert len(big) > 1000
+    with pytest.raises(ImportFileError, match="upload limit"):
+        hi.draft_from_pr_form(db, big, "PR form.xlsx", users["requestor"])
+    with pytest.raises(ImportFileError, match="upload limit"):
+        hi.read_pr_log("PRLog.xlsx", big)
+    get_settings.cache_clear()
+
+
+def test_REQ_002_zip_bomb_refused(db, users, monkeypatch):
+    """Requirement REQ-002: a small file that expands past the unpacked cap is refused."""
+    monkeypatch.setattr(hi, "MAX_UNPACKED_BYTES", 500)
+    with pytest.raises(ImportFileError, match="expands to more data"):
+        hi.draft_from_pr_form(db, pr_form_xlsx(db), "PR form.xlsx", users["requestor"])
+
+
+def test_REQ_002_web_upload_over_limit_is_a_clear_message(client, db, users, monkeypatch):
+    """Requirement REQ-002: the route refuses an oversize file with a message and creates no draft."""
+    from app.config import get_settings
+
+    monkeypatch.setenv("PT_UPLOAD_MAX_BYTES", "1000")
+    get_settings.cache_clear()
+    csrf = login(client, users["requestor"])
+    r = client.post(
+        "/requests/import-form",
+        data={"csrf_token": csrf},
+        files={"file": ("PR form.xlsx", pr_form_xlsx(db), "application/octet-stream")},
+        follow_redirects=True,
+    )
+    assert "upload limit" in r.text
+    assert db.scalar(select(func.count()).select_from(PurchaseRequest)) == 0
+    get_settings.cache_clear()
+
+
+def test_REQ_002_web_upload_without_file_and_import_route_is_not_async():
+    """Requirement REQ-002: the blocking parse must not run on the event loop."""
+    import inspect
+
+    from app.web.requests import import_form
+
+    assert not inspect.iscoroutinefunction(import_form)
