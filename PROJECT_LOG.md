@@ -10,7 +10,8 @@
 - Plan accepted by the operator: security fixes from the 2026-12-06 review, workspace standards, and a SAM.gov vendor register reusing `../procurement/vendor-check/`. Plan and numbered deliverables live in the workspace vault (project note `procurement-dashboard`).
 - Project conda env `procurement-dashboard` created (Python 3.12, hash-locked requirements, `pytest-cov` for the merge gate). Baseline: 214 passed, 3 skipped.
 - Added `CLAUDE.md`, this log and `CHANGELOG.md`.
-- Found: the merge gate checks every changed file in full (format, 500-line files, 20-line touched functions, 80% changed-file coverage), and `mq merge` re-runs it even with operator approval. Seven files are over 500 lines after formatting and 99 functions are over 20 lines, so a fix in any of those files first needs that file brought within limits.
+- Found: the merge gate refused any changed file over 500 lines or touched function over 20 lines, even with operator approval. After formatting, 7 files are over 500 lines and 99 functions are over 20. The operator is turning those hard limits into guidelines across the workspace tooling, rather than conforming the whole codebase first (D15, no).
+- `ruff format` over the whole repo, one commit (97b53c6): 46 files, no behaviour change.
 
 ---
 
@@ -23,6 +24,11 @@
 ## Decisions
 
 One block per decision, newest first.
+
+### 2026-12-10 - Split oversized modules as they are touched
+**Chose:** split `app/web/admin.py` (vendor pages out) and `app/purchasing.py` before adding features; small security fixes go in place; other oversized modules are split when work reaches them (operator D12). File and function size are guidelines, not gate failures (operator, workspace-wide).
+**Rejected:** bringing the whole codebase within the limits first (7 modules, 99 functions, about 2 extra days and a full freeze for the other developer; operator D15).
+**Why:** the security fixes and the register do not wait on a refactor of code they do not touch.
 
 ### 2026-12-10 - Order override available for every SAM.gov Flag during the pilot
 **Chose:** the order gate blocks on Flag and asks for acknowledgement on Review, but a user can override any result, including an active exclusion, with a reason recorded in the audit trail (operator D10, D13).

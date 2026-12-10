@@ -43,7 +43,8 @@ $P -m uvicorn app.main:app --reload               # dev login, SQLite
 
 - One session, one worktree: `git worktree add ../procurement-dashboard-<topic> -b <type>/<topic>`.
 - Merge through `mq request` / `mq review` / `mq auto` (or the operator's `mq merge --operator-approved`). Sessions never push. The other developer's work is fetched and merged through `mq` too.
-- **The gate re-runs at merge and checks every changed file:** `ruff format --check` and `ruff check`, at most 500 lines per file, at most 20 lines per touched function (tests exempt), and changed-file coverage of 80% or more. Touching any file means bringing it fully within these limits.
+- **The gate re-runs at merge on every changed file:** `ruff format --check` (with the `dev_tools` ruff), `ruff check`, and changed-file coverage of 80% or more.
+- **Size is a guideline, not a gate:** aim for files under 300 lines (500 at most) and functions under 20 lines. Split a module before adding a feature to one that is already over; small fixes may go in place.
 
 ## Decision boundaries
 
