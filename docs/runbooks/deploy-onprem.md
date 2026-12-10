@@ -125,11 +125,20 @@ Edit `.env` and set the following. None of these values are secrets.
 
 Create the secret files. The directory is private. The files are world-readable only inside
 that private directory, because both the database container and the app container need to read
-the database password.
+the database passwords.
+
+The database has three logins, so a compromise of the app cannot switch off the append-only audit
+trigger: `pt_admin` (bootstrap superuser, used only inside the `db` container), `pt_owner` (owns the
+tables, used only by the one-shot `migrate` service) and `pt_app` (what the app and mailer use; it can
+read and write rows, but on `audit_events` only read and insert). Each has its own password file.
 
 ```bash
-mkdir -m 700 secrets && python3 -c "import secrets; print(secrets.token_urlsafe(32))" > secrets/db_password && chmod 444 secrets/db_password
+mkdir -m 700 secrets && for f in db_admin_password db_owner_password db_password; do python3 -c "import secrets; print(secrets.token_urlsafe(32))" > secrets/$f && chmod 444 secrets/$f; done
 ```
+
+`db_password` is the app login's password. The roles are created the first time the `db` volume is
+created (`deploy/db-init/10-roles.sh`); changing the files later does not change the roles (see
+`operations.md`, rotating the database password).
 
 ```bash
 cp app_secrets.example.sh secrets/app_secrets.sh
@@ -162,8 +171,9 @@ run the preflight again. It never prints secret values, so its output is safe to
 docker compose up -d && docker compose ps
 ```
 
-Expect after about a minute: `db` and `app` are healthy, and `mailer` and `proxy` are running. If `app` keeps
-restarting, run:
+Expect after about a minute: `db` and `app` are healthy, `migrate` has exited with code 0 (it applies the
+database migrations, then stops), and `mailer` and `proxy` are running. If `app` does not start, check
+`docker compose logs migrate` first; if it keeps restarting, run:
 
 ```bash
 docker compose logs app --tail 50
@@ -174,7 +184,7 @@ A line starting with `Refusing to start:` says exactly which setting is missing.
 ## 8. Load the starting reference data
 
 ```bash
-docker compose exec app sh -c '. /run/secrets/app_secrets && export PT_DATABASE_URL="postgresql+psycopg://procurement:$(cat /run/secrets/db_password)@db/procurement" && python -m app.cli seed && python -m app.cli check-config'
+docker compose exec app sh -c '. /run/secrets/app_secrets && export PT_DATABASE_URL="postgresql+psycopg://pt_app:$(cat /run/secrets/db_password)@db/procurement" && python -m app.cli seed && python -m app.cli check-config'
 ```
 
 Expect: a list of `added ...` lines, then exit code 0. This loads the accounts, projects and

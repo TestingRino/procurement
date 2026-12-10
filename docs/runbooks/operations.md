@@ -63,8 +63,8 @@ that changes the database, and every quarter. Add the result to the log at the e
 3. If the live database still exists and might be needed for investigation, copy it first (`backup.sh` into another folder).
 4. Recreate the database and load the backup:
    ```bash
-   dc exec -T db psql -U procurement -d postgres -c "DROP DATABASE procurement" -c "CREATE DATABASE procurement"
-   dc exec -T db pg_restore -U procurement -d procurement --no-owner --exit-on-error < /backup/procurement-<time>/db.dump
+   dc exec -T db psql -U pt_admin -d postgres -c "DROP DATABASE procurement" -c "CREATE DATABASE procurement OWNER pt_owner" -c "REVOKE ALL ON DATABASE procurement FROM PUBLIC" -c "GRANT CONNECT ON DATABASE procurement TO pt_app"
+   dc exec -T db pg_restore -U pt_owner -d procurement --no-owner --exit-on-error < /backup/procurement-<time>/db.dump
    ```
 5. Restore the files into the uploads volume:
    ```bash
@@ -93,7 +93,7 @@ that changes the database, and every quarter. Add the result to the log at the e
 | Secret | Where | Effect and steps |
 |---|---|---|
 | Session signing key (`PT_SESSION_SECRET`) | the server's secrets file | Everyone is signed out. Replace with a new random value of 48+ characters, `dc restart app` |
-| Database password | the server's `db_password` secret and the `db` role | Change the role password in PostgreSQL (`ALTER ROLE`), update the secret file, `dc up -d app mailer` |
+| Database password | `db_password` (the `pt_app` role), `db_owner_password` (`pt_owner`), `db_admin_password` (`pt_admin`) | Change the role password in PostgreSQL (`dc exec db psql -U pt_admin -d procurement -c "ALTER ROLE pt_app PASSWORD '...'"`), update the secret file, `dc up -d app mailer` (or `dc run --rm migrate` for the owner) |
 | Entra client secret (`PT_OIDC_CLIENT_SECRET`) | Entra app registration and the server's secrets file | Entra secrets expire (6–24 months). Create the new one first, update the secrets file, `dc restart app`, then delete the old. **Put the expiry date in your calendar** |
 | SMTP credentials | secrets file, if your relay needs a login | Update, `dc restart mailer` |
 | TLS certificate | the server's tls folder | Replace the certificate and key, `dc restart proxy`, run the verifier (it reports days left) |
@@ -123,11 +123,17 @@ with the reason.
 
 The audit table is append-only: the database refuses updates, deletes and truncation (migration 0007). The one legitimate
 reason to change it is a legally required purge under the retention policy. That is a **change-ticket and owner-approval
-event**: take a backup, record the ticket number, then as the database owner run
+event**: take a backup, record the ticket number, then as the database owner
+(`dc exec db psql -U pt_owner -d procurement`) run
 `ALTER TABLE audit_events DISABLE TRIGGER audit_events_no_change;`, make the change, and immediately
-`ALTER TABLE audit_events ENABLE TRIGGER audit_events_no_change;`. The app's own database role owns the tables, so this
-protects against mistakes and casual tampering, not against someone holding that role's password. Keep it secret, and
-consider running the app with a role that does not own the tables.
+`ALTER TABLE audit_events ENABLE TRIGGER audit_events_no_change;`. The app and mailer connect as `pt_app`, which owns
+nothing and has only read and insert rights on `audit_events` (migration 0008), so a compromised app cannot do this.
+Only the owner and bootstrap logins can; keep `db_owner_password` and `db_admin_password` off the app host's shared
+locations and out of tickets.
+
+**Existing database from before the role split** (it ran as a single `procurement` login): once, as that login, create
+the roles as in `deploy/db-init/10-roles.sh`, then `REASSIGN OWNED BY procurement TO pt_owner;`, switch `compose.yml`
+and the secret files to the new layout, and run `docker compose up -d` so `migrate` grants `pt_app` its rights.
 
 ## Logs of what was done
 

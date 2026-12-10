@@ -15,16 +15,38 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: procurement
-      POSTGRES_USER: procurement
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-    secrets: [db_password]
+      # Bootstrap superuser: used only inside this container (backups, maintenance), never by the app.
+      # db-init/10-roles.sh creates the owner role (migrations) and the app role (data rights only).
+      POSTGRES_USER: pt_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+    secrets: [db_admin_password, db_owner_password, db_password]
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./db-init:/docker-entrypoint-initdb.d:ro
     networks: [backend]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U procurement -d procurement"]
+      test: ["CMD-SHELL", "pg_isready -U pt_admin -d procurement"]
       interval: 10s
       retries: 10
+
+  # One-shot: applies pending migrations as the owner role. Only this service holds the owner password,
+  # so the app cannot DISABLE TRIGGER on the audit history.
+  migrate:
+    image: procurement-tracker:${PT_VERSION:?Set PT_VERSION in deploy/.env (the git commit you built)}
+    restart: "no"
+    env_file: .env
+    environment: *app-env
+    secrets: [db_owner_password, app_secrets]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        . /run/secrets/app_secrets &&
+        export PT_DATABASE_URL="postgresql+psycopg://pt_owner:$$(cat /run/secrets/db_owner_password)@db/procurement" &&
+        exec alembic upgrade head
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [backend]
 
   app:
     image: procurement-tracker:${PT_VERSION:?Set PT_VERSION in deploy/.env (the git commit you built)}
@@ -35,19 +57,18 @@ services:
       # Only nginx can reach this port (no published port), so trusting its X-Forwarded-* is safe.
       FORWARDED_ALLOW_IPS: "*"
     secrets: [db_password, app_secrets]
-    # Load secrets from files, run pending migrations, then serve.
+    # Load secrets from files, then serve as the data-only role (the migrate service ran first).
     entrypoint:
       - /bin/sh
       - -c
       - >-
         . /run/secrets/app_secrets &&
-        export PT_DATABASE_URL="postgresql+psycopg://procurement:$$(cat /run/secrets/db_password)@db/procurement" &&
-        alembic upgrade head &&
+        export PT_DATABASE_URL="postgresql+psycopg://pt_app:$$(cat /run/secrets/db_password)@db/procurement" &&
         exec uvicorn app.main:app --host 0.0.0.0 --port 8080 --proxy-headers --no-access-log --no-server-header --workers 2
     volumes:
       - uploads:/data/uploads
     depends_on:
-      db: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
     networks: [backend, frontend]
 
   mailer:
@@ -61,7 +82,7 @@ services:
       - -c
       - >-
         . /run/secrets/app_secrets &&
-        export PT_DATABASE_URL="postgresql+psycopg://procurement:$$(cat /run/secrets/db_password)@db/procurement" &&
+        export PT_DATABASE_URL="postgresql+psycopg://pt_app:$$(cat /run/secrets/db_password)@db/procurement" &&
         exec python -m app.cli send-mail --loop
     # The image's health check probes the web server, which this container doesn't run. This one reports
     # "unhealthy" if the database is unreachable or queued email is not leaving (see docs/runbooks/monitoring.md).
@@ -87,7 +108,11 @@ services:
     networks: [frontend]
 
 secrets:
-  db_password:
+  db_admin_password:
+    file: ./secrets/db_admin_password
+  db_owner_password:
+    file: ./secrets/db_owner_password
+  db_password: # the app role's password
     file: ./secrets/db_password
   app_secrets:
     file: ./secrets/app_secrets.sh

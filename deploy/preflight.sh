@@ -62,7 +62,9 @@ fi
 echo "Secrets (values are never shown)"
 if [[ -d secrets ]]; then
   [[ "$(mode_of secrets)" == "700" ]] && pass "secrets/ is private (700)" || fail "secrets/ permissions $(mode_of secrets)" "chmod 700 secrets"
-  if [[ -s secrets/db_password ]]; then pass "secrets/db_password present"; else fail "secrets/db_password present" "Create it (step 6)."; fi
+  for f in db_admin_password db_owner_password db_password; do
+    if [[ -s secrets/$f ]]; then pass "secrets/$f present"; else fail "secrets/$f present" "Create it (step 6)."; fi
+  done
   if [[ -s secrets/app_secrets.sh ]]; then
     (
       # shellcheck disable=SC1091

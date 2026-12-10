@@ -14,6 +14,7 @@ ID ranges are reserved per piece of work so branches can add rows without collid
 | REQ-004 | The admin who placed an order cannot also record its receipt on the requestor's behalf or mark its invoice paid; another admin must (the orderer is read from the `status_changed` audit event, `app/purchasing/common.py`). | `test_REQ_004_*` in `tests/test_authority.py` |
 | REQ-005 | An admin cannot gain approval steps through any configuration path: a routing rule naming them or a group they belong to, the threshold, PO review or category review group, reactivating a group they are in, or a project/program lead assignment. | `test_REQ_005_*` in `tests/test_authority.py` |
 | REQ-006 | An admin cannot grant approval authority (delegation, group, routing rule, lead, limit, admin role) to a local account whose temporary password they set while the user has not yet chosen their own. | `test_REQ_006_*` in `tests/test_authority.py` |
+| REQ-007 | The app and mailer connect to PostgreSQL as a data-only role that owns nothing and can only read and insert `audit_events`; migrations run as a separate owner role in a one-shot `migrate` service that is the only holder of the owner password (`deploy/compose.yml`, `deploy/db-init/10-roles.sh`, migration 0008, no-op on SQLite). | `test_REQ_007_*` in `tests/test_db_roles.py` |
 
 ## SAM.gov vendor register (REQ-020 to REQ-039)
 
