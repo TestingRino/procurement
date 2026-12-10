@@ -210,3 +210,14 @@ def test_the_production_checklist_references_real_files():
 @pytest.mark.parametrize("script", ["deploy/backup.sh", "deploy/restore-drill.sh", "scripts/verify_deployment.py"])
 def test_operational_scripts_are_executable(script):
     assert (ROOT / script).stat().st_mode & 0o111
+
+
+def test_REQ_011_proxy_looks_the_app_up_again_after_it_restarts():
+    """Requirement REQ-011: nginx resolves `app` through Docker's DNS on each use (a variable upstream), so a
+    restarted or recreated app container (an upgrade) is reachable without restarting the proxy. A literal
+    upstream is resolved once at start, and the proxy answers 502 once the app's address changes."""
+    conf = (ROOT / "deploy" / "nginx.conf").read_text()
+    assert re.search(r"^\s*resolver 127\.0\.0\.11\b", conf, re.M)
+    assert re.search(r"^\s*set \$app_upstream http://app:8080;", conf, re.M)
+    assert re.search(r"^\s*proxy_pass \$app_upstream;", conf, re.M)
+    assert not re.search(r"proxy_pass http://app", conf)
