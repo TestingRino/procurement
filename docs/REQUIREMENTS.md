@@ -11,6 +11,7 @@ ID ranges are reserved per piece of work so branches can add rows without collid
 | REQ-001 | A request is never approved without an independent approver: a step whose approver is the requestor becomes unassigned for an admin to reassign, never skipped. | `test_REQ_001_single_person_routing_cannot_auto_approve`, `test_REQ_001_unassigned_self_step_can_be_reassigned_to_another_approver`, `test_REQ_001_duplicate_skip_is_backed_by_a_real_approval` |
 | REQ-002 | An uploaded Excel PR form or PR Log is refused before parsing when it is over the upload limit or unpacks past a cap; a form with too many or too large pictures is refused; the form import runs off the event loop. | `test_REQ_002_*` in `tests/test_history_import.py` |
 | REQ-003 | An admin cannot grant themselves approval authority: delegate another approver's steps to themselves, raise their own approval limit, join an approval group, or name themselves on a routing rule. Another admin must make the change (`app/authority.py`). | `test_REQ_003_*` in `tests/test_authority.py` |
+| REQ-004 | The admin who placed an order cannot also record its receipt on the requestor's behalf or mark its invoice paid; another admin must (the orderer is read from the `status_changed` audit event, `app/purchasing/common.py`). | `test_REQ_004_*` in `tests/test_authority.py` |
 
 ## SAM.gov vendor register (REQ-020 to REQ-039)
 

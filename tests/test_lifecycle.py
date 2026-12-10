@@ -302,7 +302,7 @@ def test_requestor_confirms_receipt_partial_then_full(db, users):
     assert req.status == RequestStatus.ORDERED and "partly" in req.status_label
     with pytest.raises(wf.WorkflowError, match="more than"):
         pu.record_receipt(db, req, users["requestor"], {line.id: D("2")}, date.today())
-    pu.record_receipt(db, req, users["buyer"], {line.id: D("1")}, date.today(), on_behalf_reason="Requestor on leave")
+    pu.record_receipt(db, req, users["buyer2"], {line.id: D("1")}, date.today(), on_behalf_reason="Requestor on leave")
     assert req.status == RequestStatus.RECEIVED and req.received_at
     pu.record_receipt(db, req, users["requestor"], {line.id: D("-1")}, date.today(), note="1 damaged, returned")
     assert req.status == RequestStatus.ORDERED
@@ -316,7 +316,7 @@ def test_closeout_checklist_and_close(db, users):
     with pytest.raises(wf.WorkflowError, match="checklist"):
         wf.set_status(db, req, users["buyer"], RequestStatus.CLOSED, "")
     inv = pu.add_invoice(db, req, users["buyer"], "INV-9", date.today(), req.final_order_amount)
-    pu.set_invoice_status(db, req, inv, users["buyer"], InvoiceStatus.PAID, date.today(), "ACH 55")
+    pu.set_invoice_status(db, req, inv, users["finance"], InvoiceStatus.PAID, date.today(), "ACH 55")
     for cat in ("Purchase order", "Invoice"):
         db.add(
             Attachment(

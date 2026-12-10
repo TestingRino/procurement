@@ -128,3 +128,47 @@ def test_REQ_003_admin_cannot_put_themselves_on_a_routing_rule(client, db, users
     rule = db.scalar(select(RouteRule).where(RouteRule.cost_type == CostType.INDIRECT))
     assert rule.user == users["hr"]
     assert db.scalar(select(AuditEvent).where(AuditEvent.action == "routing_changed")) is not None
+
+
+def _ordered(db, users):
+    from tests.test_lifecycle import ordered_request
+
+    return ordered_request(db, users)  # users["buyer"] places the order
+
+
+def test_REQ_004_orderer_cannot_record_receipt_for_the_requestor(db, users):
+    """Requirement REQ-004: the admin who placed the order cannot record its receipt on the requestor's
+    behalf; a different admin can, and the requestor always can."""
+    from app import purchasing as pu
+
+    req = _ordered(db, users)
+    line = req.lines[0]
+    with pytest.raises(wf.WorkflowError, match="You placed this order"):
+        pu.record_receipt(db, req, users["buyer"], {line.id: Decimal("1")}, date.today(), on_behalf_reason="Away")
+    assert not req.receipts
+    pu.record_receipt(db, req, users["buyer2"], {line.id: Decimal("1")}, date.today(), on_behalf_reason="Away")
+    assert len(req.receipts) == 1
+
+
+def test_REQ_004_orderer_cannot_mark_an_invoice_paid(db, users):
+    """Requirement REQ-004: the admin who placed the order cannot mark its invoice paid, but can record it."""
+    from app import purchasing as pu
+    from app.models import InvoiceStatus
+
+    req = _ordered(db, users)
+    inv = pu.add_invoice(db, req, users["buyer"], "INV-1", date.today(), req.final_order_amount)
+    with pytest.raises(wf.WorkflowError, match="another admin must mark the invoice paid"):
+        pu.set_invoice_status(db, req, inv, users["buyer"], InvoiceStatus.PAID, date.today(), "ACH")
+    assert inv.status != InvoiceStatus.PAID
+    pu.set_invoice_status(db, req, inv, users["finance"], InvoiceStatus.PAID, date.today(), "ACH")
+    assert inv.status == InvoiceStatus.PAID
+
+
+def test_REQ_004_request_with_no_order_audit_is_not_restricted(db, users):
+    """Requirement REQ-004: history without an 'ordered' audit event (e.g. imported) restricts nobody."""
+    from app.purchasing.common import placed_order
+
+    req = _ordered(db, users)
+    assert placed_order(db, req, users["buyer"]) and not placed_order(db, req, users["buyer2"])
+    other = make_request(db, users["requestor"])
+    assert not placed_order(db, other, users["buyer"])
