@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from app import history_import
 from app import workflow as wf
 from app.auth import admin_user
+from app.authority import check_approval_limit
 from app.config import get_settings
 from app.db import get_db
 from app.models import (
@@ -53,6 +54,11 @@ async def save_user(request: Request, user: User = Depends(admin_user), db: Sess
         limit = parse_money(f.get("approval_limit"), "Approval limit", errors)
         if errors:
             flash(request, " ".join(errors), "error")
+            return redirect("/admin/users")
+        try:
+            check_approval_limit(user, u, limit)
+        except wf.WorkflowError as e:
+            flash(request, str(e), "error")
             return redirect("/admin/users")
         new_email = str(f.get("email", "")).strip().lower()
         if new_email and u.email.endswith("@" + history_import.PLACEHOLDER_DOMAIN):

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import workflow as wf
 from app.auth import admin_user
+from app.authority import check_group_members, check_routing_rules
 from app.config import get_settings
 from app.db import get_db
 from app.models import (
@@ -205,7 +206,13 @@ async def save_rules(request: Request, user: User = Depends(admin_user), db: Ses
             "error",
         )
         return redirect("/admin/routing")
-    for old in db.scalars(select(RouteRule).where(RouteRule.cost_type == ct)).all():
+    old_rules = db.scalars(select(RouteRule).where(RouteRule.cost_type == ct)).all()
+    try:
+        check_routing_rules(user, old_rules, new_rules)
+    except wf.WorkflowError as e:
+        flash(request, str(e), "error")
+        return redirect("/admin/routing")
+    for old in old_rules:
         db.delete(old)
     db.flush()
     db.add_all(new_rules)
@@ -388,13 +395,19 @@ async def save_group(request: Request, user: User = Depends(admin_user), db: Ses
     f = await request.form()
     gid = opt_int(f.get("id"))
     g = db.get(ApprovalGroup, gid) if gid else ApprovalGroup()
-    g.name = str(f.get("name", "")).strip()
-    if not g.name:
+    name = str(f.get("name", "")).strip()
+    if not name:
         flash(request, "Group name is required.", "error")
         return redirect("/admin/routing#groups")
-    g.is_active = f.get("is_active") == "on" if gid else True
     member_ids = {n for n in (opt_int(x) for x in f.getlist("member_ids")) if n}
-    g.members = list(db.scalars(select(User).where(User.id.in_(member_ids))).all()) if member_ids else []
+    members = list(db.scalars(select(User).where(User.id.in_(member_ids))).all()) if member_ids else []
+    try:
+        check_group_members(user, g.members, members)
+    except wf.WorkflowError as e:
+        flash(request, str(e), "error")
+        return redirect("/admin/routing#groups")
+    g.name, g.members = name, members
+    g.is_active = f.get("is_active") == "on" if gid else True
     if not gid:
         db.add(g)
     db.flush()

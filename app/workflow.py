@@ -993,8 +993,11 @@ def send_reminders(db: Session, at: datetime | None = None) -> tuple[int, int]:
 def set_delegation(db: Session, user: User, delegate: User | None, until: date | None, actor: User) -> int:
     """Set or clear out-of-office delegation. Moves the user's open steps to the delegate.
     Returns how many steps moved. Caller commits."""
+    from app.authority import check_delegation
+
     if actor.id != user.id:
         require_admin(actor)
+    check_delegation(actor, user, delegate)
     if delegate is None:
         user.delegate, user.delegate_until = None, None
         audit(db, None, actor, "delegation_cleared", f"{user.display_name} is no longer delegating approvals")
