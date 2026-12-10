@@ -14,6 +14,8 @@ from app.config import get_settings
 from app.models import AuditEvent, Vendor, VendorCheck
 from app.sam import demo, register
 from app.storage import path_for
+from tests.conftest import requires_postgres
+from tests.test_production_readiness import ROOT
 
 KEY = "SECRET-KEY-123"
 
@@ -140,7 +142,7 @@ def test_REQ_026_due_checks_follow_recheck_age_and_daily_limit(db, users):
 
 def test_REQ_026_due_checks_stop_at_the_first_failed_lookup(db):
     for i in range(3):
-        add_vendor(db, f"Never {i}", uei="UEI00000000{i}")
+        add_vendor(db, f"Never {i}", uei=f"UEI00000000{i}")
     db.commit()
     done = register.run_due_checks(db, (lambda url, params: (503, b"down"), "live", ""), batch=5)
     assert len(done) == 1 and not done[0].lookup_ok, "an outage must not spend the day's limit"
@@ -170,3 +172,49 @@ def test_REQ_026_command_line_and_mail_loop(db, monkeypatch, capsys):
     db.commit()
     assert cli._sam_tick(db) == 0, "checks ran: look again on the next pass"
     assert cli._sam_tick(db) == 3600, "nothing due"
+
+
+@requires_postgres
+def test_REQ_022_app_role_cannot_change_or_remove_checks(db):
+    """Real PostgreSQL: after migrations 0008 and 0009's grants, the app role reads and adds check rows only."""
+    import importlib.util
+
+    from sqlalchemy import text
+    from sqlalchemy.exc import ProgrammingError
+
+    from tests.test_db_roles import _migration_0008
+
+    path = next((ROOT / "migrations" / "versions").glob("*_0009_sam_vendor_register.py"))
+    spec = importlib.util.spec_from_file_location("migration_0009", path)
+    m9 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m9)
+    m8 = _migration_0008()
+    with db.get_bind().connect() as conn:
+        created = not conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'pt_app'")).scalar()
+        if created:
+            conn.execute(text("CREATE ROLE pt_app NOLOGIN"))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS alembic_version (version_num varchar(32))"))
+        for stmt in m8.POSTGRES_UP + m9.POSTGRES_APP_ROLE:
+            conn.execute(text(stmt))
+        conn.commit()
+        try:
+            conn.execute(text("SET ROLE pt_app"))
+            conn.execute(text("SELECT count(*) FROM vendor_checks"))
+            for sql in (
+                "UPDATE vendor_checks SET result = 'Clear'",
+                "DELETE FROM vendor_checks",
+                "TRUNCATE vendor_checks",
+            ):
+                with pytest.raises(ProgrammingError, match="permission denied"):
+                    conn.execute(text(sql))
+                conn.rollback()
+                conn.execute(text("SET ROLE pt_app"))
+        finally:
+            conn.rollback()
+            conn.execute(text("RESET ROLE"))
+            for stmt in m8.POSTGRES_DOWN:
+                conn.execute(text(stmt))
+            if created:
+                conn.execute(text("DROP OWNED BY pt_app"))
+                conn.execute(text("DROP ROLE pt_app"))
+            conn.commit()

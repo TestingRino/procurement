@@ -3,8 +3,11 @@
 vendor_checks holds one row per SAM.gov check (app/sam/register.py); the app only adds rows. vendors gains
 the latest result and reasons; app_settings gains the expiry warning, re-check age and daily check limit.
 
-Revision ID: 0008
-Revises: 0007
+On PostgreSQL with the data-only app role (migration 0008), the app role may read and add check rows but
+not change or delete them, as for audit_events.
+
+Revision ID: 0009
+Revises: 0008
 Create Date: 2026-12-10 19:59:20.092230+00:00
 """
 
@@ -12,10 +15,16 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0008"
-down_revision = "0007"
+revision = "0009"
+down_revision = "0008"
 branch_labels = None
 depends_on = None
+
+# The app role may read and add check rows, never change or remove them (as for audit_events).
+POSTGRES_APP_ROLE = [
+    "REVOKE UPDATE, DELETE, TRUNCATE ON vendor_checks FROM pt_app",
+    "GRANT SELECT, INSERT ON vendor_checks TO pt_app",
+]
 
 
 def upgrade() -> None:
@@ -61,6 +70,17 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("sam_reasons", sa.Text(), server_default="", nullable=False))
 
     # ### end Alembic commands ###
+    _append_only_for_app_role()
+
+
+def _append_only_for_app_role() -> None:
+    bind = op.get_bind()
+    if bind.dialect.name != "postgresql":
+        return
+    if not bind.execute(sa.text("SELECT 1 FROM pg_roles WHERE rolname = 'pt_app'")).scalar():
+        return
+    for stmt in POSTGRES_APP_ROLE:
+        bind.execute(sa.text(stmt))
 
 
 def downgrade() -> None:
