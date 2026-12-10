@@ -277,8 +277,9 @@ def test_every_state_changing_request_route_locks_the_request():
     """A new POST handler that loads a request without lock=True would reintroduce the race."""
     root = Path(__file__).resolve().parents[1] / "app" / "web"
     checked = 0
-    for name, loader in (("requests.py", "load_request"), ("admin.py", "_req")):
-        tree = ast.parse((root / name).read_text())
+    for path in [root / "requests.py", *sorted((root / "admin").glob("*.py"))]:
+        name, loader = path.name, "load_request"
+        tree = ast.parse(path.read_text())
         for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
             is_post = any(isinstance(d, ast.Call) and getattr(d.func, "attr", "") == "post" for d in fn.decorator_list)
             if not is_post:
