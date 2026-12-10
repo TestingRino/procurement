@@ -65,6 +65,7 @@ class Target:
         if urlparse(self.url).scheme not in ("http", "https"):
             raise SystemExit(f"--url must start with http:// or https:// (got {url!r})")
         self.timeout = timeout
+        self.cafile = cafile
         ctx = ssl.create_default_context(cafile=cafile) if cafile else ssl.create_default_context()
         self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=ctx))
         self.parsed = urlparse(self.url)
@@ -252,7 +253,7 @@ def check_tls(t: Target, rep: Report, profile: str) -> None:
         return
     host, port = t.parsed.hostname, t.parsed.port or 443
     try:
-        ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE"))
+        ctx = ssl.create_default_context(cafile=t.cafile or os.environ.get("SSL_CERT_FILE"))
         with (
             socket.create_connection((host, port), timeout=t.timeout) as sock,
             ctx.wrap_socket(sock, server_hostname=host) as s,
@@ -263,7 +264,7 @@ def check_tls(t: Target, rep: Report, profile: str) -> None:
             "tls",
             "TLS certificate is valid for this hostname and trusted",
             FAIL,
-            f"{type(e).__name__}: {e}. If you use an internal CA, set SSL_CERT_FILE to its certificate.",
+            f"{type(e).__name__}: {e}. If you use an internal CA, pass its certificate with --cafile.",
         )
         return
     expires = datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z").replace(tzinfo=UTC)
