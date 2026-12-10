@@ -123,3 +123,16 @@ def test_a_stored_checksum_is_a_real_sha256(db, users):
     req = make_request(db, users["requestor"])
     a = add_file(db, req, users["requestor"], b"abc")
     assert a.sha256 == hashlib.sha256(b"abc").hexdigest()
+
+
+def test_REQ_010_restore_drill_checks_files_as_the_app_role_and_the_host_user():
+    """Requirement REQ-010: the drill's file check connects as the app role with the app role's password (pt_admin
+    has its own password, so the old default could never sign in), and runs as the user who unpacked the backup,
+    who owns the private scratch folder (the image's own user cannot read it)."""
+    script = (ROOT / "deploy" / "restore-drill.sh").read_text()
+    verify = script[script.index("VERIFY_CMD='") :]
+    verify = verify[: verify.index("\nfi")]
+    assert 'APP_DB_USER="${APP_DB_USER:-pt_app}"' in script
+    assert '"$APP_DB_USER"' in verify and "/run/secrets/db_password" in verify
+    assert '"$DB_USER"' not in verify
+    assert '--user "$(id -u):$(id -g)"' in verify

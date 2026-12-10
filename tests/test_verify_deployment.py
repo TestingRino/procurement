@@ -209,3 +209,20 @@ def test_backup_evidence(tmp_path):
     strict = vd.Report(require_evidence=True)
     vd.check_backups(strict, None)
     assert strict.items[-1]["status"] == "FAIL"
+
+
+def test_REQ_012_certificate_check_trusts_the_ca_given_with_cafile(monkeypatch):
+    """Requirement REQ-012: the certificate check trusts the internal CA passed with --cafile, like every other
+    request the verifier makes; before, it read only SSL_CERT_FILE and failed an internal-CA deployment."""
+    seen = []
+    real = vd.ssl.create_default_context
+
+    def spy(*args, cafile=None, **kwargs):
+        seen.append(cafile)
+        return real()
+
+    monkeypatch.setattr(vd.ssl, "create_default_context", spy)
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    t = vd.Target(f"https://127.0.0.1:{free_port()}", "/srv/internal-ca.pem", 2)
+    vd.check_tls(t, vd.Report(False), "production")
+    assert len(seen) == 2 and set(seen) == {"/srv/internal-ca.pem"}
