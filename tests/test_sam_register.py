@@ -227,3 +227,21 @@ def test_REQ_026_the_mail_worker_saves_check_evidence_where_the_app_reads_it():
     services = compose_services()
     assert "uploads:/data/uploads" in services["app"]
     assert "uploads:/data/uploads" in services["mailer"]
+
+
+def test_REQ_028_demo_vendors_are_in_the_demo_sam_data(db, monkeypatch):
+    """Requirement REQ-028: in demo mode the example vendors from `demo-data` are found in the fictional SAM.gov
+    records, so a staging register shows real-looking results (Clear, and Review for one expiring soon), not
+    "no registration found" for every vendor."""
+    from app.demo_data import create_demo_requests
+
+    monkeypatch.setenv("PT_SAM_DEMO", "true")
+    get_settings.cache_clear()
+    create_demo_requests(db)
+    results = {}
+    for v in db.scalars(select(Vendor).where(Vendor.uei.like("DEMO%"))):
+        check = register.run_check(db, v, None)
+        results[v.name] = (check.result, check.reasons)
+    assert len(results) == 4
+    assert all("No SAM.gov registration found" not in " ".join(r) for _, r in results.values()), results
+    assert sorted(res for res, _ in results.values()) == ["Clear", "Clear", "Clear", "Review"], results
