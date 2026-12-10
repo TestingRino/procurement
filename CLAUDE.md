@@ -39,12 +39,13 @@ $P -m uvicorn app.main:app --reload               # dev login, SQLite
 - New tests are named `test_REQ_###_description` and listed in `project_management/requirements.md` once it exists. Existing tests keep their names until they are touched.
 - Never tune a test to pass; fix the code.
 
-## Merging
+## Branches and pull requests
 
-- One session, one worktree: `git worktree add ../procurement-dashboard-<topic> -b <type>/<topic>`.
-- Merge through `mq request` / `mq review` / `mq auto` (or the operator's `mq merge --operator-approved`). Sessions never push. The other developer's work is fetched and merged through `mq` too.
-- **The gate re-runs at merge on every changed file:** `ruff format --check` (with the `dev_tools` ruff), `ruff check`, and changed-file coverage of 80% or more.
-- **Size is a guideline, not a gate:** aim for files under 300 lines (500 at most) and functions under 20 lines. Split a module before adding a feature to one that is already over; small fixes may go in place.
+- The repo belongs to the other developer (`TestingRino/procurement`). Work follows his process: a feature branch, pushed by the operator, and a pull request that he reviews and merges on GitHub. `mq` is not used here.
+- One session, one worktree: `git worktree add ../procurement-dashboard-<topic> -b <type>/<topic>`. Sessions never push.
+- Commits carry the `RLdev000` noreply identity (set in `.git/config`; the pre-commit hook checks it). Nothing scrubs pushes to GitHub, so keep corporate names, emails and real contract numbers out of files and commit messages.
+- Before handing a branch over: `ruff format --check`, `ruff check`, the full test suite, and coverage of changed files of 80% or more.
+- **Size is a guideline:** aim for files under 300 lines (500 at most) and functions under 20 lines. Split a module before adding a feature to one that is already over; small fixes may go in place.
 
 ## Decision boundaries
 
