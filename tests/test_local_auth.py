@@ -114,8 +114,8 @@ def test_admin_gives_temporary_password_and_user_must_change(local_client, db, u
     sign_in(local_client, "staging-admin@example.com", ADMIN_PW)
     token = csrf(local_client.get("/admin/users").text)
     riley = users["requestor"]
-    local_client.post(f"/admin/users/{riley.id}/password", data={"csrf_token": token, "password": USER_PW})
-    # Roles for a local account can be set here.
+    # Roles for a local account can be set here (before the same admin sets its password: an admin may not
+    # grant roles to an account whose password they set, REQ-006).
     local_client.post(
         "/admin/users",
         data={
@@ -126,6 +126,7 @@ def test_admin_gives_temporary_password_and_user_must_change(local_client, db, u
             "role_finance_admin": "on",
         },
     )
+    local_client.post(f"/admin/users/{riley.id}/password", data={"csrf_token": token, "password": USER_PW})
     db.expire_all()
     assert db.get(User, riley.id).must_change_password and db.get(User, riley.id).roles == "finance_admin"
     local_client.post("/logout", data={"csrf_token": token})
