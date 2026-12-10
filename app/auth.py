@@ -200,7 +200,14 @@ def set_local_password(db: Session, user: User, password: str, *, actor: User | 
     user.failed_logins = 0
     user.locked_until = None
     who = "by an admin (temporary)" if temporary else "by the user"
-    audit(db, None, actor, "password_set", f"Local password for {user.email} set {who}")
+    audit(
+        db,
+        None,
+        actor,
+        "password_set",
+        f"Local password for {user.email} set {who}",
+        target_user_id=user.id,  # the account, by id: email can change (REQ-006)
+    )
     return []
 
 

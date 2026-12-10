@@ -261,7 +261,7 @@ async def save_threshold(request: Request, user: User = Depends(admin_user), db:
         return redirect("/admin/routing")
     s = wf.get_app_settings(db)
     old = (s.threshold_amount, s.threshold_group_id)
-    if amount is not None and not _group_assignment_allowed(request, db, user, old[1], gid):
+    if amount is not None and not _group_assignment_allowed(request, db, user, gid):
         return redirect("/admin/routing")
     s.threshold_amount, s.threshold_group_id = amount, gid
     s.threshold_label = str(f.get("threshold_label", "")).strip() or "Executive (over threshold)"
@@ -309,7 +309,7 @@ async def save_procedure(request: Request, user: User = Depends(admin_user), db:
         flash(request, " ".join(errors), "error")
         return redirect("/admin/routing#procedure")
     s = wf.get_app_settings(db)
-    if not _group_assignment_allowed(request, db, user, s.po_review_group_id, gid):
+    if not _group_assignment_allowed(request, db, user, gid):
         return redirect("/admin/routing#procedure")
     keys = (
         "procurement_mailbox",
@@ -407,12 +407,10 @@ def email_log(request: Request, user: User = Depends(admin_user), db: Session = 
     return render(request, "admin/email.html", user=user, msgs=msgs, mail_backend=get_settings().mail_backend)
 
 
-def _group_assignment_allowed(
-    request: Request, db: Session, user: User, old_id: int | None, new_id: int | None
-) -> bool:
+def _group_assignment_allowed(request: Request, db: Session, user: User, new_id: int | None) -> bool:
     """False (with a flashed reason) when `user` would route an approval step to a group they belong to."""
     try:
-        check_group_assignment(user, old_id, db.get(ApprovalGroup, new_id) if new_id else None)
+        check_group_assignment(user, db.get(ApprovalGroup, new_id) if new_id else None)
     except wf.WorkflowError as e:
         flash(request, str(e), "error")
         return False
@@ -460,7 +458,7 @@ async def save_category(request: Request, user: User = Depends(admin_user), db: 
         flash(request, "Category name is required.", "error")
         return redirect("/admin/routing#categories")
     gid = opt_int(f.get("review_group_id"))
-    if not _group_assignment_allowed(request, db, user, c.review_group_id, gid):
+    if not _group_assignment_allowed(request, db, user, gid):
         return redirect("/admin/routing#categories")
     c.review_group_id = gid
     c.review_label = str(f.get("review_label", "")).strip()[:100] or ("Review" if gid else "")

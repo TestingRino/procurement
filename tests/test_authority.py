@@ -334,8 +334,9 @@ def test_REQ_006_another_admin_may_grant_authority_to_that_account(client, db, u
     assert users["hr"].delegate == proxy
 
 
-def test_REQ_006_proxy_ends_when_the_user_chooses_their_own_password(db, users):
-    """Requirement REQ-006: once the user has set their own password the admin no longer holds the account."""
+def test_REQ_006_restriction_survives_the_password_change_and_an_email_change(db, users):
+    """Requirement REQ-006: the admin who set the password can sign in, change it and clear the flag, so the
+    restriction rests on the audit trail (by account id), not on must_change_password or the email."""
     from app.auth import set_local_password
     from app.authority import check_grantee, check_roles
 
@@ -346,4 +347,55 @@ def test_REQ_006_proxy_ends_when_the_user_chooses_their_own_password(db, users):
         check_roles(db, users["buyer"], proxy, "finance_admin")
     check_roles(db, users["buyer"], proxy, "")  # no new role: nothing granted
     set_local_password(db, proxy, "Another-Long-Passphrase-7", actor=proxy, temporary=False)
-    check_grantee(db, users["buyer"], proxy)
+    assert proxy.must_change_password is False
+    proxy.email = "someone.else@example.com"
+    with pytest.raises(wf.WorkflowError, match="temporary password"):
+        check_grantee(db, users["buyer"], proxy)
+
+
+def test_REQ_006_a_longer_or_reused_email_does_not_match_a_different_account(db, users):
+    """Requirement REQ-006: events name the account by id, so an account whose email contains another's, or
+    that later takes the email, is not mistaken for it; another admin is never restricted."""
+    from app.authority import check_grantee
+
+    proxy = _proxy(db, users, users["buyer"])
+    other = users["hr"]
+    other.email = "x" + proxy.email  # contains the proxy's address as a substring
+    check_grantee(db, users["buyer"], other)
+    check_grantee(db, users["finance"], proxy)
+
+
+def test_REQ_006_older_events_without_an_account_id_fail_closed(db, users):
+    """Requirement REQ-006: password_set events recorded before ids were stored are matched on the email in their
+    summary, which can only over-match, so the admin stays restricted."""
+    from app.authority import check_grantee
+
+    target = users["requestor"]
+    wf.audit(db, None, users["buyer"], "password_set", f"Local password for {target.email} set by an admin (temporary)")
+    db.commit()
+    with pytest.raises(wf.WorkflowError, match="temporary password"):
+        check_grantee(db, users["buyer"], target)
+    check_grantee(db, users["finance"], target)
+
+
+def test_REQ_005_threshold_check_runs_on_every_save_not_only_on_a_change(client, db, users):
+    """Requirement REQ-005: an admin cannot clear the threshold and set it back with the same group, nor keep
+    saving a threshold whose group they joined after it was assigned."""
+    g = _group_with_admin(db, users)
+    s = wf.get_app_settings(db)
+    s.threshold_amount, s.threshold_group_id = Decimal("5000"), g.id  # assigned before the actor joined
+    db.commit()
+    csrf = login(client, users["buyer"])
+    data = {
+        "csrf_token": csrf,
+        "threshold_amount": "5000",
+        "threshold_group_id": str(g.id),
+        "fiscal_year_start_month": "7",
+        "overrun_tolerance_pct": "15",
+        "price_analysis_threshold": "",
+        "sam_check_max_age_days": "30",
+    }
+    assert _refused(client.post("/admin/routing/threshold", data=data, follow_redirects=True))
+    cleared = {**data, "threshold_amount": ""}
+    client.post("/admin/routing/threshold", data=cleared, follow_redirects=True)  # no amount: no step, allowed
+    assert _refused(client.post("/admin/routing/threshold", data=data, follow_redirects=True))

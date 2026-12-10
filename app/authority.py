@@ -28,20 +28,23 @@ def _is_member(group: ApprovalGroup | None, actor: User) -> bool:
 
 
 def holds_proxy(db: Session, actor: User, account: User | None) -> bool:
-    """Whether `account` is a local account the actor set the temporary password of: the account
-    still has that password (must_change_password) and the audit trail shows the actor set it."""
-    if account is None or account.id == actor.id or not account.must_change_password:
+    """Whether the actor has ever set or reset `account`'s local password, from the audit trail.
+
+    Not tied to the current must_change_password flag: whoever set the password can sign in, change it
+    and clear the flag. Events record the account by id; older events without it are matched on the
+    email in their summary, which can only over-match (it fails closed for that admin)."""
+    if account is None or account.id == actor.id:
         return False
-    q = select(AuditEvent.id).where(
-        AuditEvent.actor_id == actor.id,
-        AuditEvent.action == "password_set",
-        AuditEvent.summary.contains(account.email, autoescape=True),
-    )
-    return db.scalar(q.limit(1)) is not None
+    q = select(AuditEvent).where(AuditEvent.actor_id == actor.id, AuditEvent.action == "password_set")
+    for event in db.scalars(q):
+        target = event.details.get("target_user_id")
+        if target == account.id or (target is None and account.email in event.summary):
+            return True
+    return False
 
 
 def check_grantee(db: Session, actor: User, grantee: User | None) -> None:
-    """Authority may not be granted to an account the actor holds the password of (REQ-007)."""
+    """Authority may not be granted to an account whose local password the actor has set (REQ-006)."""
     if holds_proxy(db, actor, grantee):
         raise WorkflowError(
             f"You set {grantee.display_name}'s temporary password, so another admin must grant that account "
@@ -68,7 +71,7 @@ def check_approval_limit(db: Session, actor: User, target: User, new_limit: Deci
 
 
 def check_roles(db: Session, actor: User, target: User, new_roles: str) -> None:
-    """Admin roles may not be given to an account the actor holds the password of."""
+    """Admin roles may not be given to an account whose password the actor set."""
     added = set(filter(None, new_roles.split(","))) - set(filter(None, target.roles.split(",")))
     if added:
         check_grantee(db, actor, target)
@@ -89,9 +92,11 @@ def check_group_reactivation(actor: User, group: ApprovalGroup, now_active: bool
         raise _refuse("reactivate an approval group you belong to for")
 
 
-def check_group_assignment(actor: User, old_group_id: int | None, new_group: ApprovalGroup | None) -> None:
-    """An admin may not point the threshold, PO review or category review step at a group they belong to."""
-    if new_group is not None and new_group.id != old_group_id and _is_member(new_group, actor):
+def check_group_assignment(actor: User, new_group: ApprovalGroup | None) -> None:
+    """An admin may not save the threshold, PO review or category review step with a group they belong to.
+    Checked on every save, not only on a change, so clearing and re-setting, or joining the group
+    first, does not get round it."""
+    if new_group is not None and _is_member(new_group, actor):
         raise _refuse("route an approval step to a group you belong to for")
 
 
