@@ -11,6 +11,7 @@ import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -79,6 +80,13 @@ class Settings(BaseSettings):
     @property
     def oidc_configured(self) -> bool:
         return bool(self.oidc_authority and self.oidc_client_id and self.oidc_client_secret)
+
+    @property
+    def oidc_tenant_id(self) -> str:
+        """The tenant this deployment signs in, taken from the authority URL; empty when it names none
+        (a multi-tenant authority such as 'common'), in which case no token is accepted."""
+        segment = urlparse(self.oidc_authority).path.strip("/").split("/")[0].lower()
+        return "" if segment in ("", "common", "organizations", "consumers") else segment
 
     @property
     def local_admin_bootstrap(self) -> bool:

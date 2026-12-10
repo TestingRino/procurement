@@ -119,7 +119,8 @@ Edit `.env` and set the following. None of these values are secrets.
 - `PT_VERSION`: the commit tag from step 5
 - `PT_POSTGRES_IMAGE`: leave the value from `.env.example`
 - `PT_BASE_URL`: `https://<hostname>`
-- `PT_OIDC_AUTHORITY`: `https://login.microsoftonline.us/<tenant-id>/v2.0`
+- `PT_OIDC_AUTHORITY`: `https://login.microsoftonline.us/<tenant-id>/v2.0`. The app accepts only tokens from
+  this tenant, so it must hold your tenant ID (not `common` or `organizations`, which sign nobody in)
 - `PT_OIDC_CLIENT_ID`
 - `PT_SMTP_HOST` and `PT_MAIL_FROM`
 

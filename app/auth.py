@@ -54,17 +54,43 @@ def map_roles(token_roles: list[str], s: Settings) -> str:
     return ",".join(roles)
 
 
+def check_tenant(claims: dict, s: Settings) -> None:
+    """Accept a token only from the tenant this deployment is configured for (REQ-009)."""
+    tid = str(claims.get("tid") or "").lower()
+    if not s.oidc_tenant_id or tid != s.oidc_tenant_id:
+        log.warning("sign-in refused: token tenant %r is not the configured tenant", tid)
+        raise HTTPException(status_code=403, detail="Your account is not in this organization's Microsoft tenant.")
+
+
 def upsert_user(db: Session, oid: str, email: str, name: str, roles: str) -> User:
+    """Find the person by their Entra object id; the first sign-in of a pre-created account links it by
+    email (audited). Later sign-ins never change who an account is: the email only follows the tenant
+    when no other account already has it."""
+    from app.workflow import audit
+
     email = email.strip().lower()
     user = db.scalar(select(User).where(User.oid == oid))
     if user is None:
         # An admin may have pre-created this person (e.g. as a project lead) by email.
         user = db.scalar(select(User).where(func.lower(User.email) == email, User.oid.is_(None)))
+        if user is not None:
+            audit(
+                db, None, user, "account_linked", f"Pre-created account {user.email} linked to Entra id {oid}", oid=oid
+            )
     if user is None:
+        if db.scalar(select(User.id).where(func.lower(User.email) == email)):
+            log.warning("sign-in refused: %r already belongs to an account with a different Entra id", email)
+            raise HTTPException(status_code=403, detail="This email already belongs to a different account.")
         user = User(oid=oid, email=email, display_name=name or email)
         db.add(user)
+    elif user.email != email:
+        taken = db.scalar(select(User.id).where(func.lower(User.email) == email, User.id != user.id))
+        if taken is None:
+            audit(db, None, user, "email_changed", f"Email changed from {user.email} to {email} (from Entra)")
+            user.email = email
+        else:
+            log.warning("sign-in email for account %s matches another account; email left unchanged", user.id)
     user.oid = oid
-    user.email = email
     user.display_name = name or user.display_name
     user.roles = roles
     user.last_login_at = datetime.now(UTC)
@@ -220,6 +246,7 @@ async def auth_callback(request: Request, db: Session = Depends(get_db)):  # typ
     claims = token.get("userinfo") or {}
     oid = claims.get("oid")
     email = claims.get("preferred_username") or claims.get("email") or ""
+    check_tenant(claims, s)
     if not oid or not email:
         raise HTTPException(status_code=400, detail="Sign-in token is missing oid/email claims.")
     user = upsert_user(db, oid, email, claims.get("name", ""), map_roles(claims.get("roles", []), s))
