@@ -289,9 +289,7 @@ VENDOR_HEADERS = [
 
 
 def _vendor_register(db: Session, wb: Workbook) -> None:
-    counts = dict(
-        db.execute(select(VendorCheck.vendor_id, func.count()).group_by(VendorCheck.vendor_id)).tuples().all()
-    )
+    counts = dict(db.execute(select(VendorCheck.vendor_id, func.count()).group_by(VendorCheck.vendor_id)).all())
     vendors = db.scalars(select(Vendor).order_by(Vendor.is_active.desc(), Vendor.name)).all()
     rows = [
         [
