@@ -98,8 +98,9 @@ def test_threshold_adds_fourth_approver(db, users):
 def test_no_self_approval_requestor_is_project_lead(db, users):
     req = make_request(db, users["projlead"])
     wf.submit(db, req, users["projlead"])
-    assert req.current_steps[0].state == StepState.SKIPPED
-    assert req.current_steps[1].state == StepState.PENDING
+    assert req.current_steps[0].state == StepState.UNASSIGNED
+    assert req.current_steps[1].state == StepState.WAITING
+    assert req.status == RequestStatus.IN_APPROVAL
 
 
 def test_requestor_in_group_cannot_approve_group_step(db, users):
@@ -238,3 +239,42 @@ def test_routing_config_rejects_more_than_four(db, users):
     db.add(RouteRule(cost_type=CostType.DIRECT, sequence=4, kind=RouteKind.GROUP, label="Extra", group=g))
     db.flush()
     assert any("limit" in p for p in wf.validate_rules(db))
+
+
+def test_REQ_001_single_person_routing_cannot_auto_approve(db, users):
+    """Requirement REQ-001: a request is never approved without an independent approver.
+
+    Every routing rule names the requestor, so every step used to be skipped and the request
+    approved itself. Each step must now wait for an admin to assign someone else."""
+    from app.models import RouteKind, RouteRule
+
+    lead = users["projlead"]
+    for rule in db.scalars(select(RouteRule).where(RouteRule.cost_type == CostType.DIRECT)).all():
+        rule.kind, rule.user, rule.group = RouteKind.USER, lead, None
+    req = make_request(db, lead)
+    wf.submit(db, req, lead)
+    assert req.status == RequestStatus.IN_APPROVAL
+    assert req.approved_at is None
+    assert all(s.state in (StepState.UNASSIGNED, StepState.WAITING) for s in req.current_steps)
+    assert req.current_steps[0].state == StepState.UNASSIGNED
+
+
+def test_REQ_001_unassigned_self_step_can_be_reassigned_to_another_approver(db, users):
+    """Requirement REQ-001: an admin resolves the self-approval step by picking another approver."""
+    req = make_request(db, users["projlead"])
+    wf.submit(db, req, users["projlead"])
+    step = req.current_steps[0]
+    wf.reassign_step(db, req, step, users["buyer"], users["proglead"], None, "requestor is the lead")
+    assert step.state == StepState.PENDING and step.user == users["proglead"]
+
+
+def test_REQ_001_duplicate_skip_is_backed_by_a_real_approval(db, users):
+    """Requirement REQ-001: a duplicate person is skipped only because their other step stands, and
+    that earlier step is never the requestor's."""
+    p = db.scalar(select(Project))
+    p.program_lead = users["projlead"]
+    req = make_request(db, users["requestor"], project=p)
+    wf.submit(db, req, users["requestor"])
+    first, second = req.current_steps[0], req.current_steps[1]
+    assert second.state == StepState.SKIPPED
+    assert first.user == users["projlead"] and not req.is_party(first.user)

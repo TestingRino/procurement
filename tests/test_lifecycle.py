@@ -138,7 +138,7 @@ def test_on_behalf_submitter_cannot_approve(db, users):
     req.submitted_by = users["proglead"]  # Program Lead typed it in for Riley
     wf.submit(db, req, users["proglead"])
     pl_step = next(s for s in req.current_steps if s.label == "Program Lead")
-    assert pl_step.state == StepState.SKIPPED
+    assert pl_step.state == StepState.UNASSIGNED
     ok, _ = wf.can_decide(req, req.current_steps[0], users["proglead"])
     assert not ok
 

@@ -301,8 +301,9 @@ def _check_user_step(
         what = req.project.label if req.project else "this request"
         step.comment = f"No active {label} is set for {what}. An admin must assign one."
     elif req.is_party(user):
-        step.state = StepState.SKIPPED
-        step.comment = f"Skipped: the {label} is the requestor (no self-approval)."
+        # Never skip: a request must not be approved without an independent approver.
+        step.state = StepState.UNASSIGNED
+        step.comment = f"The {label} is the requestor (no self-approval). An admin must assign someone else to approve."
     elif user.id in seen:
         step.state = StepState.SKIPPED
         step.comment = f"Skipped: same person as step {seen[user.id]} (one approval per person)."
