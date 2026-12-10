@@ -37,7 +37,7 @@ from app.web.common import (
 # --------------------------------------------------------------------------- vendors
 
 
-FILTERS = {"flag": "Flag", "review": "Review", "due": "Due for a check", "expiring": "Registration expiring"}
+FILTERS = {"flag": "Flag", "review": "Review", "due": "Due for a check", "expiring": "Registration expired or expiring"}
 
 
 def _filtered(db: Session, query, show: str):  # type: ignore[no-untyped-def]
