@@ -7,9 +7,10 @@ All notable changes to this project are recorded here. Format: [Keep a Changelog
 ### Added
 - `CLAUDE.md`, `PROJECT_LOG.md` and this changelog.
 - SAM.gov vendor register: check a vendor from Admin → Vendors, results (Clear, Review, Flag) with reasons, history with evidence files, filters, and settings for the expiry warning, re-check age and daily limit.
-- Daily SAM.gov re-check in the mail worker and a `sam-check` command.
+- Daily SAM.gov re-check in the mail worker (the mailer container now mounts the uploads volume for the check evidence) and a `sam-check` command.
+- Changing a vendor's UEI or CAGE clears its SAM.gov result, so it is checked again before an order.
 - Vendor register sheet in the logs export.
-- `PT_SAM_API_KEY`, `PT_SAM_API_HOST` and `PT_SAM_DEMO` settings.
+- `PT_SAM_API_KEY`, `PT_SAM_API_HOST` and `PT_SAM_DEMO` settings. The fictional SAM.gov records include the `demo-data` vendors.
 - `docs/REQUIREMENTS.md`: requirements from 2026-12-10 onward, with their tests.
 
 ### Changed
