@@ -20,7 +20,7 @@ from app.models import (
     RequestStatus,
     User,
 )
-from app.purchasing.common import AFTER_ORDER, effective_status
+from app.purchasing.common import AFTER_ORDER, effective_status, require_not_orderer
 from app.purchasing.procedure import po_required
 from app.workflow import (
     WorkflowError,
@@ -55,6 +55,7 @@ def record_receipt(
         require_admin(user, req)
         if not on_behalf_reason.strip():
             raise WorkflowError("Receipt is confirmed by the requestor. To record it for them, give a reason.")
+        require_not_orderer(db, req, user, "record the receipt for the requestor")
     if effective_status(req) not in AFTER_ORDER:
         raise WorkflowError("Receipt can be confirmed once the order has been placed.")
     if received_on > today():
@@ -179,6 +180,7 @@ def set_invoice_status(
             raise WorkflowError("Enter the date it was paid.")
         if exceeds_tolerance(db, req):
             raise WorkflowError("Don't pay yet: the cost increase over tolerance hasn't been approved.")
+        require_not_orderer(db, req, admin, "mark the invoice paid")
     old = inv.status
     inv.status = status
     inv.paid_on = paid_on if status == InvoiceStatus.PAID else None

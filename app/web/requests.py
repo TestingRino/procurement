@@ -158,26 +158,31 @@ async def edit(req_id: int, request: Request, user: User = Depends(current_user)
 
 
 @router.post("/requests/import-form", dependencies=csrf)
-async def import_form(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
-    """Create a draft from a filled-in Excel PR Request Form (the old template)."""
+def import_form(  # type: ignore[no-untyped-def]
+    request: Request,
+    file: UploadFile | None = File(None),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Create a draft from a filled-in Excel PR Request Form (the old template).
+
+    A plain `def` so FastAPI runs the blocking workbook parse in its thread pool, not on the event loop."""
     from app import history_import
     from app.config import get_settings
     from app.importer import ImportFileError
 
-    f = await request.form()
-    upload = f.get("file")
-    if upload is None or not getattr(upload, "filename", ""):
+    if file is None or not file.filename:
         flash(request, "Choose the filled-in Excel PR form.", "error")
         return redirect("/requests/new")
-    data = await upload.read(get_settings().upload_max_bytes + 1)
+    data = file.file.read(get_settings().upload_max_bytes + 1)  # one byte over the cap is refused when parsed
     try:
-        req, notes = history_import.draft_from_pr_form(db, data, upload.filename, user)
+        req, notes = history_import.draft_from_pr_form(db, data, file.filename, user)
     except ImportFileError as e:
         db.rollback()
         flash(request, str(e), "error")
         return redirect("/requests/new")
     db.commit()
-    flash(request, f"Draft created from {upload.filename}. " + " ".join(notes), "success")
+    flash(request, f"Draft created from {file.filename}. " + " ".join(notes), "success")
     return redirect(f"/requests/{req.id}/edit")
 
 

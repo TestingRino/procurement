@@ -22,7 +22,7 @@
 #                    OFFSITE_CMD='rsync -a "$1" backup@vault.example.internal:/srv/procurement/'
 #   DB_EXEC, APP_EXEC  how to run a command in the db / app container (defaults use docker compose);
 #                      overridable so the script can be tested against any PostgreSQL
-#   DB_USER, DB_NAME, UPLOADS_PATH  (defaults: procurement, procurement, /data/uploads)
+#   DB_USER, DB_NAME, UPLOADS_PATH  (defaults: pt_admin, procurement, /data/uploads)
 #
 # Backups contain personal data and uploaded documents: keep BACKUP_DIR on encrypted storage and
 # restrict who can read it (the script creates files readable only by its user).
@@ -35,7 +35,7 @@ RETENTION_DAYS="${RETENTION_DAYS:-35}"
 COMPOSE="${COMPOSE:-docker compose -f $HERE/compose.yml}"
 DB_EXEC="${DB_EXEC-$COMPOSE exec -T db}"
 APP_EXEC="${APP_EXEC-$COMPOSE exec -T app}"
-DB_USER="${DB_USER:-procurement}"
+DB_USER="${DB_USER:-pt_admin}"
 DB_NAME="${DB_NAME:-procurement}"
 UPLOADS_PATH="${UPLOADS_PATH:-/data/uploads}"
 

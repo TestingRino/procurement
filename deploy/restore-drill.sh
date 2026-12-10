@@ -24,7 +24,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-/backup}"
 COMPOSE="${COMPOSE:-docker compose -f $HERE/compose.yml}"
 DB_EXEC="${DB_EXEC-$COMPOSE exec -T db}"
-DB_USER="${DB_USER:-procurement}"
+DB_USER="${DB_USER:-pt_admin}"
 DB_NAME="${DB_NAME:-procurement}"
 DRILL_DB_NAME="${DRILL_DB_NAME:-procurement_restore_drill}"
 

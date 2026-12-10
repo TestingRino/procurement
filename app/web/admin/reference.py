@@ -8,6 +8,13 @@ from sqlalchemy.orm import Session
 
 from app import workflow as wf
 from app.auth import admin_user
+from app.authority import (
+    check_group_assignment,
+    check_group_members,
+    check_group_reactivation,
+    check_lead,
+    check_routing_rules,
+)
 from app.config import get_settings
 from app.db import get_db
 from app.models import (
@@ -62,6 +69,13 @@ async def save_project(request: Request, user: User = Depends(admin_user), db: S
     f = await request.form()
     pid = opt_int(f.get("id"))
     p = db.get(Project, pid) if pid else Project()
+    try:
+        for field in ("project_lead_id", "program_lead_id"):
+            new_id = opt_int(f.get(field))
+            check_lead(db, user, getattr(p, field), db.get(User, new_id) if new_id else None)
+    except wf.WorkflowError as e:
+        flash(request, str(e), "error")
+        return redirect("/admin/reference#projects")
     p.name = str(f.get("name", "")).strip()
     p.program_name = str(f.get("program_name", "")).strip()
     p.number = str(f.get("number", "")).strip()
@@ -205,7 +219,13 @@ async def save_rules(request: Request, user: User = Depends(admin_user), db: Ses
             "error",
         )
         return redirect("/admin/routing")
-    for old in db.scalars(select(RouteRule).where(RouteRule.cost_type == ct)).all():
+    old_rules = db.scalars(select(RouteRule).where(RouteRule.cost_type == ct)).all()
+    try:
+        check_routing_rules(db, user, old_rules, new_rules)
+    except wf.WorkflowError as e:
+        flash(request, str(e), "error")
+        return redirect("/admin/routing")
+    for old in old_rules:
         db.delete(old)
     db.flush()
     db.add_all(new_rules)
@@ -241,6 +261,8 @@ async def save_threshold(request: Request, user: User = Depends(admin_user), db:
         return redirect("/admin/routing")
     s = wf.get_app_settings(db)
     old = (s.threshold_amount, s.threshold_group_id)
+    if amount is not None and not _group_assignment_allowed(request, db, user, gid):
+        return redirect("/admin/routing")
     s.threshold_amount, s.threshold_group_id = amount, gid
     s.threshold_label = str(f.get("threshold_label", "")).strip() or "Executive (over threshold)"
     s.fiscal_year_start_month = fy
@@ -287,6 +309,8 @@ async def save_procedure(request: Request, user: User = Depends(admin_user), db:
         flash(request, " ".join(errors), "error")
         return redirect("/admin/routing#procedure")
     s = wf.get_app_settings(db)
+    if not _group_assignment_allowed(request, db, user, gid):
+        return redirect("/admin/routing#procedure")
     keys = (
         "procurement_mailbox",
         "rfq_direct_threshold",
@@ -383,18 +407,35 @@ def email_log(request: Request, user: User = Depends(admin_user), db: Session = 
     return render(request, "admin/email.html", user=user, msgs=msgs, mail_backend=get_settings().mail_backend)
 
 
+def _group_assignment_allowed(request: Request, db: Session, user: User, new_id: int | None) -> bool:
+    """False (with a flashed reason) when `user` would route an approval step to a group they belong to."""
+    try:
+        check_group_assignment(user, db.get(ApprovalGroup, new_id) if new_id else None)
+    except wf.WorkflowError as e:
+        flash(request, str(e), "error")
+        return False
+    return True
+
+
 @router.post("/groups", dependencies=csrf)
 async def save_group(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
     f = await request.form()
     gid = opt_int(f.get("id"))
     g = db.get(ApprovalGroup, gid) if gid else ApprovalGroup()
-    g.name = str(f.get("name", "")).strip()
-    if not g.name:
+    name = str(f.get("name", "")).strip()
+    if not name:
         flash(request, "Group name is required.", "error")
         return redirect("/admin/routing#groups")
-    g.is_active = f.get("is_active") == "on" if gid else True
     member_ids = {n for n in (opt_int(x) for x in f.getlist("member_ids")) if n}
-    g.members = list(db.scalars(select(User).where(User.id.in_(member_ids))).all()) if member_ids else []
+    members = list(db.scalars(select(User).where(User.id.in_(member_ids))).all()) if member_ids else []
+    try:
+        check_group_members(db, user, g.members, members)
+        check_group_reactivation(user, g, f.get("is_active") == "on" if gid else True)
+    except wf.WorkflowError as e:
+        flash(request, str(e), "error")
+        return redirect("/admin/routing#groups")
+    g.name, g.members = name, members
+    g.is_active = f.get("is_active") == "on" if gid else True
     if not gid:
         db.add(g)
     db.flush()
@@ -417,6 +458,8 @@ async def save_category(request: Request, user: User = Depends(admin_user), db: 
         flash(request, "Category name is required.", "error")
         return redirect("/admin/routing#categories")
     gid = opt_int(f.get("review_group_id"))
+    if not _group_assignment_allowed(request, db, user, gid):
+        return redirect("/admin/routing#categories")
     c.review_group_id = gid
     c.review_label = str(f.get("review_label", "")).strip()[:100] or ("Review" if gid else "")
     c.is_active = f.get("is_active") == "on" if cid else True

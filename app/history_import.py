@@ -96,6 +96,27 @@ CANONICAL_HEADERS = {
     "sheet": "SHEET",
 }
 PO_NUMBER_RE = re.compile(r"^(\d{4})-(\d{3})$")
+MAX_UNPACKED_BYTES = 150 * 1024 * 1024  # an .xlsx is a zip: refuse one that expands past this
+MAX_FORM_PICTURES = 40
+MAX_FORM_PICTURE_TOTAL_BYTES = 20 * 1024 * 1024
+
+
+def check_workbook_size(data: bytes) -> None:
+    """Refuse an oversize or zip-bomb workbook before it is parsed (REQ-002)."""
+    import zipfile
+
+    from app.config import get_settings
+
+    limit = get_settings().upload_max_bytes
+    if len(data) > limit:
+        raise ImportFileError(f"This file is larger than the {limit // (1024 * 1024)} MB upload limit.")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            unpacked = sum(i.file_size for i in z.infolist())
+    except zipfile.BadZipFile:
+        return  # not a zip: the workbook loader reports it
+    if unpacked > MAX_UNPACKED_BYTES:
+        raise ImportFileError("This workbook expands to more data than the importer accepts.")
 
 
 def read_pr_log(filename: str, data: bytes) -> list[list[str]]:
@@ -107,6 +128,7 @@ def read_pr_log(filename: str, data: bytes) -> list[list[str]]:
 
     from app.importer import _cell
 
+    check_workbook_size(data)
     try:
         wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as e:  # openpyxl raises many types for corrupt files
@@ -517,6 +539,7 @@ def draft_from_pr_form(db: Session, data: bytes, filename: str, user: User) -> t
         raise ImportFileError("Upload the filled-in PR Request Form as an .xlsx file.")
     from openpyxl import load_workbook
 
+    check_workbook_size(data)
     try:
         wb = load_workbook(io.BytesIO(data), data_only=True)
     except Exception as e:  # corrupt or not really xlsx
@@ -610,6 +633,7 @@ def draft_from_pr_form(db: Session, data: bytes, filename: str, user: User) -> t
         row += 1
     if not req.lines:
         raise ImportFileError("The form has no line items filled in.")
+    pictures = _form_pictures(data, support)  # may refuse an oversize set; do it before anything is saved
     for r in range(row, row + 6):
         label = cell(f"I{r}").lower()
         if "shipping" in label:
@@ -635,7 +659,6 @@ def draft_from_pr_form(db: Session, data: bytes, filename: str, user: User) -> t
         "Excel PR form",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
-    pictures = _form_pictures(data, support)
     added = 0
     for li, item in zip(req.lines, item_numbers, strict=True):
         for n, (img, ext) in enumerate(pictures.get(item, []), start=1):
@@ -670,6 +693,7 @@ def _form_pictures(data: bytes, support) -> dict[str, list[tuple[bytes, str]]]: 
     from defusedxml import ElementTree as ET  # noqa: N817  (rejects entity tricks in uploaded files)
 
     out: dict[str, list[tuple[bytes, str]]] = {}
+    count = total = 0
     if support is None:
         return out
 
@@ -711,6 +735,13 @@ def _form_pictures(data: bytes, support) -> dict[str, list[tuple[bytes, str]]]: 
                     media = d_rels.get(blip.get(f"{{{_NS['r']}}}embed", ""), "")
                     if media not in z.namelist() or z.getinfo(media).file_size > MAX_PICTURE_BYTES:
                         continue
+                    count += 1
+                    total += z.getinfo(media).file_size
+                    if count > MAX_FORM_PICTURES or total > MAX_FORM_PICTURE_TOTAL_BYTES:
+                        raise ImportFileError(
+                            f"The form has too many or too large pictures (at most {MAX_FORM_PICTURES}, "
+                            f"{MAX_FORM_PICTURE_TOTAL_BYTES // (1024 * 1024)} MB in total). Remove some and retry."
+                        )
                     img = z.read(media)
                     ext = (
                         "png"

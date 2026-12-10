@@ -284,7 +284,9 @@ def create_demo_requests(db: Session) -> list[str]:
         r2.lines[1],
     )
     wf.submit(db, r2, users["requestor"])
-    approve(r2, "itsec", "proglead", "finance", "exec")
+    lead_step = next(s for s in r2.current_steps if s.label == "Project Lead")  # the requestor is the lead
+    wf.reassign_step(db, r2, lead_step, users["buyer"], users["hr"], None, "Requestor is the Project Lead")
+    approve(r2, "itsec", "hr", "proglead", "finance", "exec")
     order(r2, "Framework Computer", amount=str(r2.total + Decimal("3704.95")))
     pu.record_receipt(db, r2, users["projlead"], {r2.lines[0].id: Decimal("10")}, date.today(), note="6 on backorder")
     pu.add_assets(
@@ -372,7 +374,7 @@ def create_demo_requests(db: Session) -> list[str]:
     # 7. Returned to the requestor for changes.
     r7 = make(
         "Annual calibration services",
-        users["projlead"],
+        users["requestor"],
         CostType.DIRECT,
         "Direct ODC",
         [("Calibration of bench instruments", "1", "LOT", "8400.00", "")],
@@ -380,7 +382,8 @@ def create_demo_requests(db: Session) -> list[str]:
         project=sda,
         services=True,
     )
-    wf.submit(db, r7, users["projlead"])
+    wf.submit(db, r7, users["requestor"])
+    approve(r7, "projlead")
     step = next(s for s in r7.current_steps if s.state == StepState.PENDING)
     wf.decide(db, r7, step, users["proglead"], "return", "Please attach the vendor's scope of work and a second quote.")
 

@@ -8,6 +8,14 @@ ID ranges are reserved per piece of work so branches can add rows without collid
 
 | ID | Requirement | Tests |
 |---|---|---|
+| REQ-001 | A request is never approved without an independent approver: a step whose approver is the requestor becomes unassigned for an admin to reassign, never skipped. | `test_REQ_001_single_person_routing_cannot_auto_approve`, `test_REQ_001_unassigned_self_step_can_be_reassigned_to_another_approver`, `test_REQ_001_duplicate_skip_is_backed_by_a_real_approval` |
+| REQ-002 | An uploaded Excel PR form or PR Log is refused before parsing when it is over the upload limit or unpacks past a cap; a form with too many or too large pictures is refused; the form import runs off the event loop. | `test_REQ_002_*` in `tests/test_history_import.py` |
+| REQ-003 | An admin cannot grant themselves approval authority: delegate another approver's steps to themselves, raise their own approval limit, join an approval group, or name themselves on a routing rule. Another admin must make the change (`app/authority.py`). | `test_REQ_003_*` in `tests/test_authority.py` |
+| REQ-004 | The admin who placed an order cannot also record its receipt on the requestor's behalf or mark its invoice paid; another admin must (the orderer is read from the `status_changed` audit event, `app/purchasing/common.py`). | `test_REQ_004_*` in `tests/test_authority.py` |
+| REQ-005 | An admin cannot gain approval steps through any configuration path: a routing rule naming them or a group they belong to, the threshold, PO review or category review group (checked on every save), reactivating a group they are in, or a project/program lead assignment. | `test_REQ_005_*` in `tests/test_authority.py` |
+| REQ-006 | An admin cannot grant approval authority (delegation, group, routing rule, lead, limit, admin role) to a local account whose password they have ever set or reset (read from the audit trail by account id, so a later password or email change does not lift it). | `test_REQ_006_*` in `tests/test_authority.py` |
+| REQ-007 | The app and mailer connect to PostgreSQL as a data-only role that owns nothing and can only read and insert `audit_events`; migrations run as a separate owner role in a one-shot `migrate` service that is the only holder of the owner password (`deploy/compose.yml`, `deploy/db-init/10-roles.sh`, migration 0008, no-op on SQLite). | `test_REQ_007_*` in `tests/test_db_roles.py` |
+| REQ-009 | Entra sign-in accepts only tokens whose `tid` is the tenant in `PT_OIDC_AUTHORITY` (none if the authority names no tenant); a pre-created account is linked by email once, with an audit event; a later sign-in cannot change an account to an email another account has. | `test_REQ_009_*` in `tests/test_entra_signin.py` |
 
 ## SAM.gov vendor register (REQ-020 to REQ-039)
 

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from app import history_import
 from app import workflow as wf
 from app.auth import admin_user
+from app.authority import check_approval_limit, check_roles
 from app.config import get_settings
 from app.db import get_db
 from app.models import (
@@ -54,6 +55,11 @@ async def save_user(request: Request, user: User = Depends(admin_user), db: Sess
         if errors:
             flash(request, " ".join(errors), "error")
             return redirect("/admin/users")
+        try:
+            check_approval_limit(db, user, u, limit)
+        except wf.WorkflowError as e:
+            flash(request, str(e), "error")
+            return redirect("/admin/users")
         new_email = str(f.get("email", "")).strip().lower()
         if new_email and u.email.endswith("@" + history_import.PLACEHOLDER_DOMAIN):
             # Imported placeholder: set the real address so the person's first sign-in links to it.
@@ -71,6 +77,12 @@ async def save_user(request: Request, user: User = Depends(admin_user), db: Sess
             # Local (non-SSO) accounts get their admin roles here; SSO users' roles come from Entra.
             # Nobody changes their own roles.
             picked = [r for r in ("procurement_admin", "finance_admin") if f.get(f"role_{r}") == "on"]
+            try:
+                check_roles(db, user, u, ",".join(picked))
+            except wf.WorkflowError as e:
+                db.rollback()
+                flash(request, str(e), "error")
+                return redirect("/admin/users")
             u.roles = ",".join(picked)
         wf.audit(
             db,
