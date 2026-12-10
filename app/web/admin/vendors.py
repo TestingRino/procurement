@@ -99,6 +99,7 @@ async def save_vendor(request: Request, user: User = Depends(admin_user), db: Se
         flash(request, f"A vendor named {dup.name} already exists.", "error")
         return redirect("/admin/vendors")
     before = (v.sam_checked_on, v.sam_excluded)
+    looked_up_by = _lookup_identity(v)
     errors: list[str] = []
     expires = parse_date(f.get("sam_expires_on"), "SAM registration expires", errors)
     codes = [c for c in f.getlist("business_size") if c in BusinessSize.__members__]
@@ -115,6 +116,10 @@ async def save_vendor(request: Request, user: User = Depends(admin_user), db: Se
     v.notes = str(f.get("notes", "")).strip()
     v.sam_excluded = f.get("sam_excluded") == "on"
     v.is_active = f.get("is_active") == "on" if vid else True
+    # A SAM.gov result belongs to what it was looked up by: a new UEI or CAGE means another entity.
+    cleared = bool(vid) and _lookup_identity(v) != looked_up_by and bool(v.sam_result or v.sam_checked_on)
+    if cleared:
+        v.sam_result, v.sam_reasons, v.sam_checked_on = "", "", None
     if f.get("sam_checked_today") == "on":
         v.sam_checked_on = wf.today()
     if not vid:
@@ -131,10 +136,23 @@ async def save_vendor(request: Request, user: User = Depends(admin_user), db: Se
         sam_checked_on=[before[0], v.sam_checked_on],
         sam_excluded=[before[1], v.sam_excluded],
         sam_expires_on=v.sam_expires_on,
+        sam_result_cleared=cleared,
     )
     db.commit()
     flash(request, f"Saved vendor {v.name}.", "success")
+    if cleared:
+        flash(
+            request,
+            "What this vendor is looked up by changed, so its SAM.gov result was cleared. Check it again.",
+            "error",
+        )
     return redirect("/admin/vendors")
+
+
+def _lookup_identity(v: Vendor) -> tuple[str, str, str]:
+    """What a SAM.gov lookup uses for this vendor: UEI, else CAGE, else the name (REQ-020)."""
+    uei, cage = (v.uei or "").upper(), (v.cage or "").upper()
+    return uei, cage, "" if uei or cage else (v.name or "").strip().lower()
 
 
 # --------------------------------------------------------------------------- SAM.gov register

@@ -120,3 +120,46 @@ def test_REQ_027_file_check_covers_vendor_evidence(db, users, monkeypatch):
     path_for(check.evidence[0]["key"]).write_bytes(b"{}")
     _, problems, _ = verify_attachments(db)
     assert len(problems) == 1 and f"SAM.gov check {check.id} 'entity.json'" in problems[0]
+
+
+def _save_vendor(client, v, **over):
+    data = {
+        "csrf_token": csrf_of(client.get("/admin/vendors").text),
+        "id": v.id,
+        "name": v.name,
+        "uei": v.uei or "",
+        "cage": v.cage or "",
+        "business_size": "SB",
+        "notes": "",
+        "is_active": "on",
+    }
+    data.update(over)
+    r = client.post("/admin/vendors", data=data, follow_redirects=False)
+    assert r.status_code == 303
+
+
+def test_REQ_023_changing_what_the_vendor_is_looked_up_by_clears_its_result(client, db, users, monkeypatch):
+    """Requirement REQ-023: a SAM.gov result belongs to the identifiers it was looked up by. Changing the UEI or
+    CAGE (or the name of a vendor without either) clears the result, its reasons and the check date, so the vendor
+    is checked again before anyone orders from it; other edits keep them."""
+    demo_mode(monkeypatch)
+    v = add(db, "Cedar Ridge Machining", uei="DEMO00000001", business_size="SB")
+    by_name = add(db, "Nonesuch Supply", business_size="SB")  # not in SAM.gov, so it stays name-only
+    login(client, users["buyer"])
+    for x in (v, by_name):
+        client.post(f"/admin/vendors/{x.id}/sam-check", data={"csrf_token": csrf_of(client.get("/admin/vendors").text)})
+        db.refresh(x)
+        assert x.sam_result
+    assert v.sam_result == "Clear" and v.sam_checked_on is not None
+
+    _save_vendor(client, v, notes="new sales contact")
+    db.refresh(v)
+    assert v.sam_result == "Clear" and v.sam_checked_on is not None
+
+    _save_vendor(client, v, uei="DEMO00000004")
+    db.refresh(v)
+    assert (v.sam_result, v.sam_reasons, v.sam_checked_on) == ("", "", None)
+
+    _save_vendor(client, by_name, name="Nonesuch Supply Co")
+    db.refresh(by_name)
+    assert by_name.sam_result == "" and by_name.sam_checked_on is None

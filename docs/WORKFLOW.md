@@ -112,7 +112,7 @@ Rep's initials. The **Procurement** panel on each request walks the Rep through 
    check date and, when blank, the UEI and CAGE. It records a result with reasons: **Clear**,
    **Review** (for example the registration expires within 30 days, or a listed CAGE differs from
    SAM.gov) or **Flag** (for example an active exclusion or an expired registration). Every check
-   is kept with the files SAM.gov returned, under the vendor's **History**. The worker re-checks
+   is kept with the files SAM.gov returned, under the vendor's **History**. Changing a vendor's UEI or CAGE clears its result and check date, so it is checked again before an order. The worker re-checks
    vendors about every 25 days, within a daily limit (both set on the Vendors page). A failed
    lookup does not count as a check. The result prompts a person: it does not decide whether
    a vendor is eligible. The two SAM reports are still attached to each request.
