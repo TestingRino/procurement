@@ -997,7 +997,7 @@ def set_delegation(db: Session, user: User, delegate: User | None, until: date |
 
     if actor.id != user.id:
         require_admin(actor)
-    check_delegation(actor, user, delegate)
+    check_delegation(db, actor, user, delegate)
     if delegate is None:
         user.delegate, user.delegate_until = None, None
         audit(db, None, actor, "delegation_cleared", f"{user.display_name} is no longer delegating approvals")

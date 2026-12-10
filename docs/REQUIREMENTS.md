@@ -12,6 +12,8 @@ ID ranges are reserved per piece of work so branches can add rows without collid
 | REQ-002 | An uploaded Excel PR form or PR Log is refused before parsing when it is over the upload limit or unpacks past a cap; a form with too many or too large pictures is refused; the form import runs off the event loop. | `test_REQ_002_*` in `tests/test_history_import.py` |
 | REQ-003 | An admin cannot grant themselves approval authority: delegate another approver's steps to themselves, raise their own approval limit, join an approval group, or name themselves on a routing rule. Another admin must make the change (`app/authority.py`). | `test_REQ_003_*` in `tests/test_authority.py` |
 | REQ-004 | The admin who placed an order cannot also record its receipt on the requestor's behalf or mark its invoice paid; another admin must (the orderer is read from the `status_changed` audit event, `app/purchasing/common.py`). | `test_REQ_004_*` in `tests/test_authority.py` |
+| REQ-005 | An admin cannot gain approval steps through any configuration path: a routing rule naming them or a group they belong to, the threshold, PO review or category review group, reactivating a group they are in, or a project/program lead assignment. | `test_REQ_005_*` in `tests/test_authority.py` |
+| REQ-006 | An admin cannot grant approval authority (delegation, group, routing rule, lead, limit, admin role) to a local account whose temporary password they set while the user has not yet chosen their own. | `test_REQ_006_*` in `tests/test_authority.py` |
 
 ## SAM.gov vendor register (REQ-020 to REQ-039)
 

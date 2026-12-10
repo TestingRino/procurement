@@ -172,3 +172,178 @@ def test_REQ_004_request_with_no_order_audit_is_not_restricted(db, users):
     assert placed_order(db, req, users["buyer"]) and not placed_order(db, req, users["buyer2"])
     other = make_request(db, users["requestor"])
     assert not placed_order(db, other, users["buyer"])
+
+
+# ------------------------------------------------------------------ every path that gains the actor
+
+
+def _group_with_admin(db, users, name="Spend", active=True):
+    from app.models import ApprovalGroup
+
+    g = ApprovalGroup(name=name, is_active=active, members=[users["buyer"], users["hr"]])
+    db.add(g)
+    db.commit()
+    return g
+
+
+def _refused(r) -> bool:
+    return "another admin must make this change" in r.text
+
+
+def test_REQ_005_group_rule_with_the_admin_as_member_is_refused(client, db, users):
+    """Requirement REQ-005: routing to a group the acting admin belongs to is the same self-grant."""
+    g = _group_with_admin(db, users)
+    csrf = login(client, users["buyer"])
+    data = {"csrf_token": csrf, "cost_type": "indirect", "kind": ["group"], "label": ["Spend"], "target": [f"g:{g.id}"]}
+    assert _refused(client.post("/admin/routing/rules", data=data, follow_redirects=True))
+    data["target"] = [f"g:{users['hr'].groups[0].id}"]  # a group the admin is not in
+    assert not _refused(client.post("/admin/routing/rules", data=data, follow_redirects=True))
+
+
+def test_REQ_005_threshold_group_with_the_admin_as_member_is_refused(client, db, users):
+    """Requirement REQ-005: the over-threshold step may not be pointed at the admin's own group."""
+    g = _group_with_admin(db, users)
+    s = wf.get_app_settings(db)
+    csrf = login(client, users["buyer"])
+    data = {
+        "csrf_token": csrf,
+        "threshold_amount": "5000",
+        "threshold_group_id": str(g.id),
+        "fiscal_year_start_month": "7",
+        "overrun_tolerance_pct": "15",
+        "price_analysis_threshold": "",
+        "sam_check_max_age_days": "30",
+    }
+    assert _refused(client.post("/admin/routing/threshold", data=data, follow_redirects=True))
+    db.expire_all()
+    assert s.threshold_group_id != g.id
+    data["threshold_group_id"] = str(users["hr"].groups[0].id)
+    assert not _refused(client.post("/admin/routing/threshold", data=data, follow_redirects=True))
+
+
+def test_REQ_005_po_review_group_with_the_admin_as_member_is_refused(client, db, users):
+    """Requirement REQ-005: the PO review group may not be set to the admin's own group."""
+    g = _group_with_admin(db, users)
+    csrf = login(client, users["buyer"])
+    data = {"csrf_token": csrf, "po_review_group_id": str(g.id), "procurement_mailbox": ""}
+    assert _refused(client.post("/admin/routing/procedure", data=data, follow_redirects=True))
+    db.expire_all()
+    assert wf.get_app_settings(db).po_review_group_id != g.id
+
+
+def test_REQ_005_category_review_group_with_the_admin_as_member_is_refused(client, db, users):
+    """Requirement REQ-005: a category's review step may not be pointed at the admin's own group."""
+    from app.models import PurchaseCategory
+
+    g = _group_with_admin(db, users)
+    cat = db.scalar(select(PurchaseCategory))
+    csrf = login(client, users["buyer"])
+    data = {"csrf_token": csrf, "id": str(cat.id), "name": cat.name, "review_group_id": str(g.id), "is_active": "on"}
+    assert _refused(client.post("/admin/categories", data=data, follow_redirects=True))
+    db.expire_all()
+    assert cat.review_group_id != g.id
+
+
+def test_REQ_005_reactivating_a_group_the_admin_belongs_to_is_refused(client, db, users):
+    """Requirement REQ-005: bringing an inactive group the admin is in back into use is refused."""
+    g = _group_with_admin(db, users, active=False)
+    csrf = login(client, users["buyer"])
+    data = {"csrf_token": csrf, "id": str(g.id), "name": g.name, "is_active": "on", "member_ids": [users["buyer"].id]}
+    assert _refused(client.post("/admin/groups", data=data, follow_redirects=True))
+    db.expire_all()
+    assert g.is_active is False
+
+
+def test_REQ_005_admin_cannot_make_themselves_project_lead(client, db, users):
+    """Requirement REQ-005: naming oneself project or program lead adds an approval step, so it is refused."""
+    from app.models import Project
+
+    p = db.scalar(select(Project))
+    lead = p.project_lead_id
+    csrf = login(client, users["buyer"])
+    data = {"csrf_token": csrf, "id": str(p.id), "name": p.name, "number": p.number, "is_active": "on"}
+    r = client.post("/admin/projects", data={**data, "project_lead_id": str(users["buyer"].id)}, follow_redirects=True)
+    assert _refused(r)
+    r = client.post("/admin/projects", data={**data, "program_lead_id": str(users["buyer"].id)}, follow_redirects=True)
+    assert _refused(r)
+    db.expire_all()
+    assert p.project_lead_id == lead
+    ok = client.post("/admin/projects", data={**data, "project_lead_id": str(users["hr"].id)}, follow_redirects=True)
+    assert not _refused(ok)
+
+
+# ------------------------------------------------------------------ proxy identity
+
+
+def _proxy(db, users, actor):
+    """A local account whose temporary password `actor` set (so the actor can sign in as it)."""
+    from app.auth import set_local_password
+
+    assert not set_local_password(db, users["requestor"], "Correct-Horse-Battery-9", actor=actor, temporary=True)
+    db.commit()
+    return users["requestor"]
+
+
+def test_REQ_006_no_authority_for_an_account_whose_password_the_admin_set(client, db, users):
+    """Requirement REQ-006: delegation, group membership, routing, lead and limit grants to an account
+    whose temporary password the acting admin set are refused; another admin may grant them."""
+    proxy = _proxy(db, users, users["buyer"])
+    proxy.approval_limit = Decimal("100")
+    db.commit()
+    csrf = login(client, users["buyer"])
+    refusals = [
+        client.post(
+            f"/admin/users/{users['hr'].id}/delegation",
+            data={"csrf_token": csrf, "delegate_id": str(proxy.id), "until": TOMORROW.isoformat()},
+            follow_redirects=True,
+        ),
+        client.post(
+            "/admin/groups",
+            data={"csrf_token": csrf, "name": "Spend", "member_ids": [proxy.id]},
+            follow_redirects=True,
+        ),
+        client.post(
+            "/admin/routing/rules",
+            data={
+                "csrf_token": csrf,
+                "cost_type": "indirect",
+                "kind": ["user"],
+                "label": ["X"],
+                "target": [f"u:{proxy.id}"],
+            },
+            follow_redirects=True,
+        ),
+        _save_user(client, csrf, proxy, "99999"),
+    ]
+    assert all("temporary password" in r.text for r in refusals)
+    db.expire_all()
+    assert users["hr"].delegate is None and proxy.approval_limit == Decimal("100")
+
+
+def test_REQ_006_another_admin_may_grant_authority_to_that_account(client, db, users):
+    """Requirement REQ-006: the restriction is on the admin who holds the password, not the account."""
+    proxy = _proxy(db, users, users["buyer"])
+    csrf = login(client, users["finance"])
+    r = client.post(
+        f"/admin/users/{users['hr'].id}/delegation",
+        data={"csrf_token": csrf, "delegate_id": str(proxy.id), "until": TOMORROW.isoformat()},
+        follow_redirects=True,
+    )
+    assert "temporary password" not in r.text
+    db.expire_all()
+    assert users["hr"].delegate == proxy
+
+
+def test_REQ_006_proxy_ends_when_the_user_chooses_their_own_password(db, users):
+    """Requirement REQ-006: once the user has set their own password the admin no longer holds the account."""
+    from app.auth import set_local_password
+    from app.authority import check_grantee, check_roles
+
+    proxy = _proxy(db, users, users["buyer"])
+    with pytest.raises(wf.WorkflowError, match="temporary password"):
+        check_grantee(db, users["buyer"], proxy)
+    with pytest.raises(wf.WorkflowError, match="temporary password"):
+        check_roles(db, users["buyer"], proxy, "finance_admin")
+    check_roles(db, users["buyer"], proxy, "")  # no new role: nothing granted
+    set_local_password(db, proxy, "Another-Long-Passphrase-7", actor=proxy, temporary=False)
+    check_grantee(db, users["buyer"], proxy)
