@@ -26,6 +26,12 @@ from app.workflow import WorkflowError, audit, get_app_settings, now, today
 Source = tuple[sam.Getter, str, str]  # (getter, "live" or "demo", API key to scrub from what is saved)
 
 
+def configured() -> bool:
+    """True when checks can run: demo mode, or an API key."""
+    s = get_settings()
+    return s.sam_demo or bool(s.sam_api_key)
+
+
 def sam_source() -> Source:
     """The getter for the configured mode: fictional data (PT_SAM_DEMO) or SAM.gov with PT_SAM_API_KEY."""
     s = get_settings()
@@ -147,7 +153,9 @@ def due_vendors(db: Session, limit: int) -> Sequence[Vendor]:
 
 
 def run_due_checks(db: Session, source: Source | None = None, batch: int = 5) -> list[VendorCheck]:
-    """Check up to ``batch`` due vendors, within what is left of today's check limit. Commits each one."""
+    """Check up to ``batch`` due vendors, within what is left of today's check limit. Commits each one.
+
+    Stops at the first failed lookup, so an outage or a bad key does not spend the day's limit."""
     room = get_app_settings(db).sam_daily_check_limit - checks_today(db)
     if room <= 0:
         return []
@@ -156,4 +164,6 @@ def run_due_checks(db: Session, source: Source | None = None, batch: int = 5) ->
     for vendor in due_vendors(db, min(batch, room)):
         done.append(run_check(db, vendor, None, source))
         db.commit()
+        if not done[-1].lookup_ok:
+            break
     return done

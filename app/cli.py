@@ -4,6 +4,10 @@
   python -m app.cli send-mail [--loop]    send queued notification emails (--loop also sends
                                           approval reminders/escalations once an hour)
   python -m app.cli send-reminders        queue approval reminders and escalations now
+  python -m app.cli sam-check --vendor ID | --due
+                                          check one vendor, or the vendors due for a check, in
+                                          SAM.gov now (send-mail --loop also re-checks due vendors
+                                          through the day, within the daily check limit)
   python -m app.cli check-config          print routing/config problems; exit 1 if any
   python -m app.cli demo-users            (not production) create sample users to log in as
   python -m app.cli bootstrap-local-admin create/update the local admin (staging, PT_LOCAL_AUTH)
@@ -41,6 +45,10 @@ def main(argv: list[str] | None = None) -> int:
         help="keep running: send mail every 30 seconds and approval reminders once an hour",
     )
     sub.add_parser("send-reminders", help="queue approval reminders and escalations now")
+    sc = sub.add_parser("sam-check", help="check vendors in SAM.gov now; exit 1 if any result is not Clear")
+    which = sc.add_mutually_exclusive_group(required=True)
+    which.add_argument("--vendor", type=int, help="the vendor's id (in the Vendors page's History link)")
+    which.add_argument("--due", action="store_true", help="every vendor due for a check, within today's limit")
     sub.add_parser("check-config")
     h = sub.add_parser("health", help="deep health check: exit 0 if healthy, 1 if not (for monitors)")
     h.add_argument("--only", default="", help="comma-separated subset of: database, mail, uploads")
@@ -78,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
             stop = threading.Event()
             signal.signal(signal.SIGTERM, lambda *_: stop.set())
             last_reminder = 0.0
+            next_sam = 0.0
             while not stop.is_set():
                 try:
                     if args.loop and time.monotonic() - last_reminder >= 3600:
@@ -86,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
                         last_reminder = time.monotonic()
                         if r or e:
                             print(f"queued {r} reminder(s), {e} escalation(s)")
+                    if args.loop and time.monotonic() >= next_sam:
+                        next_sam = time.monotonic() + _sam_tick(db)
                     sent, failed = send_pending(db)
                     if sent or failed:
                         print(f"sent {sent}, failed {failed}")
@@ -152,12 +163,46 @@ def main(argv: list[str] | None = None) -> int:
             return _bootstrap_local_admin(db)
         if args.cmd == "import-reference":
             return _import_reference(db, args)
+        if args.cmd == "sam-check":
+            return _sam_check(db, args)
     except Exception as e:
         print(f"ERROR: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     finally:
         db.close()
     return 2
+
+
+def _sam_tick(db) -> float:  # type: ignore[no-untyped-def]
+    """One pass of the daily SAM.gov re-check in the mail loop; returns seconds until the next pass."""
+    from app.sam import register
+
+    if not register.configured():
+        return 3600
+    done = register.run_due_checks(db)
+    if done:
+        print("SAM.gov: " + ", ".join(f"vendor {c.vendor_id} {c.result}" for c in done))
+    # Nothing due, today's limit used, or SAM.gov not answering: look again in an hour.
+    return 0 if done and done[-1].lookup_ok else 3600
+
+
+def _sam_check(db, args) -> int:  # type: ignore[no-untyped-def]
+    from app.models import Vendor
+    from app.sam import register
+
+    if args.vendor is not None:
+        vendor = db.get(Vendor, args.vendor)
+        if vendor is None:
+            print(f"no vendor with id {args.vendor}", file=sys.stderr)
+            return 2
+        done = [register.run_check(db, vendor, None)]
+        db.commit()
+    else:
+        done = register.run_due_checks(db, batch=10_000)
+    for c in done:
+        print(f"vendor {c.vendor_id}: {c.result}" + "".join(f"\n  {r}" for r in c.reasons))
+    print(f"{len(done)} vendor(s) checked")
+    return 1 if any(c.result != "Clear" for c in done) else 0
 
 
 def _import_reference(db, args) -> int:  # type: ignore[no-untyped-def]

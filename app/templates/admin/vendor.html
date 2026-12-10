@@ -11,7 +11,7 @@
 {% for c in checks %}
 <tr>
 <td class="small">{{ c.checked_at|utc }}{% if c.source == "demo" %} <span class="badge st-skipped">DEMO</span>{% endif %}</td>
-<td class="small">{{ c.checked_by.display_name if c.checked_by else "daily run" }}</td>
+<td class="small">{{ c.checked_by.display_name if c.checked_by else "daily run / command line" }}</td>
 <td><span class="badge {{ {'Clear': 'st-approved', 'Review': 'st-pending', 'Flag': 'st-rejected'}[c.result] }}">{{ c.result }}</span>{% if not c.lookup_ok %}<br><span class="small warn-text">lookup failed: not counted as checked</span>{% endif %}</td>
 <td class="small">{% for r in c.reasons %}{{ r }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
 <td class="small">{{ c.legal_name }}{% if c.uei %}<br>UEI {{ c.uei }}{% endif %}{% if c.cage %} · CAGE {{ c.cage }}{% endif %}{% if c.registration_status %}<br>{{ c.registration_status }}{% endif %}{% if c.expires_on %}, expires {{ c.expires_on }}{% endif %}</td>

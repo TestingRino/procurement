@@ -136,3 +136,37 @@ def test_REQ_026_due_checks_follow_recheck_age_and_daily_limit(db, users):
     assert register.run_due_checks(db, demo_source()) == []
     assert old.sam_checked_on < wf.today() and all(c.checked_by_id is None for c in done)
     assert db.scalar(select(VendorCheck).where(VendorCheck.vendor_id == old.id)) is None
+
+
+def test_REQ_026_due_checks_stop_at_the_first_failed_lookup(db):
+    for i in range(3):
+        add_vendor(db, f"Never {i}", uei="UEI00000000{i}")
+    db.commit()
+    done = register.run_due_checks(db, (lambda url, params: (503, b"down"), "live", ""), batch=5)
+    assert len(done) == 1 and not done[0].lookup_ok, "an outage must not spend the day's limit"
+
+
+def test_REQ_026_command_line_and_mail_loop(db, monkeypatch, capsys):
+    from app import cli
+
+    monkeypatch.setattr(cli, "SessionLocal", lambda: db)
+    monkeypatch.setattr(db, "close", lambda: None)
+    monkeypatch.delenv("PT_SAM_API_KEY", raising=False)
+    monkeypatch.delenv("PT_SAM_DEMO", raising=False)
+    get_settings.cache_clear()
+    assert cli._sam_tick(db) == 3600, "not configured: the loop does nothing and looks again in an hour"
+    monkeypatch.setenv("PT_SAM_DEMO", "true")
+    get_settings.cache_clear()
+    cedar = add_vendor(db, "Cedar Ridge", uei="DEMO00000001")
+    db.commit()
+    assert cli.main(["sam-check", "--vendor", str(cedar.id)]) == 0
+    assert f"vendor {cedar.id}: Clear" in capsys.readouterr().out
+    assert cli.main(["sam-check", "--vendor", "999999"]) == 2
+    summit = add_vendor(db, "Summit", uei="DEMO00000004")
+    db.commit()
+    assert cli.main(["sam-check", "--due"]) == 1, "a result that is not Clear exits 1"
+    assert f"vendor {summit.id}: Flag" in capsys.readouterr().out
+    add_vendor(db, "Harbor Point", uei="DEMO00000002")
+    db.commit()
+    assert cli._sam_tick(db) == 0, "checks ran: look again on the next pass"
+    assert cli._sam_tick(db) == 3600, "nothing due"
