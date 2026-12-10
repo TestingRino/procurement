@@ -36,7 +36,7 @@ $P -m uvicorn app.main:app --reload               # dev login, SQLite
 ## Testing
 
 - pytest; coverage of changed files ≥ 80% (≥ 90% for money handling).
-- New tests are named `test_REQ_###_description` and listed in `project_management/requirements.md` once it exists. Existing tests keep their names until they are touched.
+- New tests are named `test_REQ_###_description` and listed in `docs/REQUIREMENTS.md`. Existing tests keep their names until they are touched.
 - Never tune a test to pass; fix the code.
 
 ## Branches and pull requests
