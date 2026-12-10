@@ -17,6 +17,7 @@ from app.models import (
     PurchaseRequest,
     RequestStatus,
     User,
+    Vendor,
 )
 from app.purchasing.common import PURCHASING, effective_status
 from app.purchasing.procedure import po_required, rfq_required
@@ -61,7 +62,53 @@ def assign_buyer(db: Session, req: PurchaseRequest, admin: User, buyer: User | N
 
 
 def order_problems(db: Session, req: PurchaseRequest) -> list[str]:
-    """What must be true before a request can be marked Ordered."""
+    """What must be true before a request can be marked Ordered (SAM.gov results last)."""
+    hard, sam = order_blockers(db, req)
+    return hard + sam
+
+
+def order_blockers(db: Session, req: PurchaseRequest) -> tuple[list[str], list[str]]:
+    """(problems that always block ordering, SAM.gov results that block unless overridden with a reason)."""
+    return _hard_problems(db, req), sam_problems(req)
+
+
+def sam_problems(req: PurchaseRequest) -> list[str]:
+    """The chosen vendor's SAM.gov results that need an override to order. During the pilot every Flag
+    and Review can be overridden with a reason (docs/WORKFLOW.md); the override is audited."""
+    v = req.vendor_record
+    if v is None:
+        return []
+    out = []
+    if v.sam_excluded:
+        out.append(f"Vendor {v.name} is marked as EXCLUDED in SAM.gov. Do not order from them.")
+    if v.sam_expires_on is not None and v.sam_expires_on < today():
+        out.append(f"{v.name}'s SAM registration expired on {v.sam_expires_on}. They must renew before you can order.")
+    if v.sam_result in ("Flag", "Review"):
+        out.append(f"SAM.gov check of {v.name}: {v.sam_result}. " + "; ".join(v.sam_reasons.splitlines()) + ".")
+    return out
+
+
+def _vendor_problems(v: Vendor | None, max_age: int) -> list[str]:
+    if v is None:
+        return ["Choose the vendor from the vendor list (add it under Admin → Vendors if it's new)."]
+    out = [f"Vendor {v.name} is inactive."] if not v.is_active else []
+    if v.sam_checked_on is None or v.sam_checked_on < today() - timedelta(days=max_age):
+        out.append(
+            f"Check {v.name} in SAM.gov (Admin → Vendors → Check SAM.gov, or by hand and record the date) "
+            f"for exclusions; checks older than {max_age} days don't count."
+        )
+    if v.sam_expires_on is None:
+        out.append(
+            f"Record {v.name}'s SAM registration expiration date (on the SAM Entity Information report) under Vendors."
+        )
+    if not v.business_size.strip():
+        out.append(
+            f"Record {v.name}'s business size and socio-economic status (from their Size and Socio form) under Vendors."
+        )
+    return out
+
+
+def _hard_problems(db: Session, req: PurchaseRequest) -> list[str]:
     s = get_app_settings(db)
     problems = []
     if not req.pr_number:
@@ -85,34 +132,7 @@ def order_problems(db: Session, req: PurchaseRequest) -> list[str]:
         problems.append("Enter the final order amount.")
     if req.payment_method is None:
         problems.append("Choose the payment method (invoice/AP or purchase card).")
-    v = req.vendor_record
-    if v is None:
-        problems.append("Choose the vendor from the vendor list (add it under Admin → Vendors if it's new).")
-    else:
-        if not v.is_active:
-            problems.append(f"Vendor {v.name} is inactive.")
-        if v.sam_excluded:
-            problems.append(f"Vendor {v.name} is marked as EXCLUDED in SAM.gov. Do not order from them.")
-        max_age = s.sam_check_max_age_days
-        if v.sam_checked_on is None or v.sam_checked_on < today() - timedelta(days=max_age):
-            problems.append(
-                f"Check {v.name} in SAM.gov for exclusions and record the date on the vendor "
-                f"(checks older than {max_age} days don't count)."
-            )
-        if v.sam_expires_on is None:
-            problems.append(
-                f"Record {v.name}'s SAM registration expiration date (on the SAM Entity "
-                "Information report) under Vendors."
-            )
-        elif v.sam_expires_on < today():
-            problems.append(
-                f"{v.name}'s SAM registration expired on {v.sam_expires_on}. They must renew before you can order."
-            )
-        if not v.business_size.strip():
-            problems.append(
-                f"Record {v.name}'s business size and socio-economic status (from their Size "
-                "and Socio form) under Vendors."
-            )
+    problems += _vendor_problems(req.vendor_record, s.sam_check_max_age_days)
     files = {a.category for a in req.attachments if a.removed_at is None}
     missing = [c for c in VETTING_CATEGORIES if c not in files]
     if missing:

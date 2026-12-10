@@ -1060,6 +1060,23 @@ ADMIN_STATUS_MOVES: dict[RequestStatus, set[RequestStatus]] = {
 }
 
 
+def _check_order_gate(db: Session, req: PurchaseRequest, admin: User, reason: str, override: bool) -> None:
+    """Every order check must pass; SAM.gov results may be overridden with a reason (pilot), which is audited."""
+    from app import purchasing
+
+    hard, sam = purchasing.order_blockers(db, req)
+    if hard:
+        raise WorkflowError("Before ordering: " + " ".join(hard + sam))
+    if sam and not (override and reason.strip()):
+        raise WorkflowError(
+            "SAM.gov: "
+            + " ".join(sam)
+            + " To order anyway, tick 'order despite the SAM.gov results' and give a reason."
+        )
+    if sam:
+        audit(db, req, admin, "ordered_despite_sam", "Ordered despite SAM.gov results", items=sam, reason=reason)
+
+
 def set_status(
     db: Session, req: PurchaseRequest, admin: User, new: RequestStatus, reason: str, *, override: bool = False
 ) -> None:
@@ -1069,9 +1086,7 @@ def set_status(
     if new not in ADMIN_STATUS_MOVES[req.status]:
         raise WorkflowError(f"Cannot move a request from '{req.status_label}' to '{new.value}'.")
     if new == RequestStatus.ORDERED:
-        problems = purchasing.order_problems(db, req)
-        if problems:
-            raise WorkflowError("Before ordering: " + " ".join(problems))
+        _check_order_gate(db, req, admin, reason, override)
     if new == RequestStatus.CLOSED:
         problems = purchasing.closeout_problems(db, req)
         if problems and not (override and reason.strip()):

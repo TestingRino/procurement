@@ -127,6 +127,7 @@
     {% elif eff == "approved" %}
       <p class="ok-text">Ready to order: every pre-order check is complete. When the order is placed (or the approved PO is sent), use "Move to: Ordered" in the Approvals panel above.</p>
     {% endif %}
+    {% if checklist.sam %}<p class="small warn-text">SAM.gov results above can be overridden during the pilot: use "Move to: Ordered", tick "order despite the SAM.gov results" and give a reason. The override is recorded in the history.</p>{% endif %}
     {% for a in checklist.advice %}<p class="small warn-text">{{ a }}</p>{% endfor %}
   </li>
 </ol>

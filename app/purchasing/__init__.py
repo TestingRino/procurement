@@ -15,7 +15,14 @@ from app.purchasing.fulfilment import (
     record_receipt,
     set_invoice_status,
 )
-from app.purchasing.ordering import assign_buyer, on_ordered, order_advice, order_problems
+from app.purchasing.ordering import (
+    assign_buyer,
+    on_ordered,
+    order_advice,
+    order_blockers,
+    order_problems,
+    sam_problems,
+)
 from app.purchasing.procedure import (
     accept,
     add_quote,
@@ -53,6 +60,7 @@ __all__ = [
     "effective_status",
     "on_ordered",
     "order_advice",
+    "order_blockers",
     "order_problems",
     "po_required",
     "procurement_view",
@@ -63,6 +71,7 @@ __all__ = [
     "return_to_requestor",
     "review_po",
     "rfq_required",
+    "sam_problems",
     "select_quote",
     "set_invoice_status",
     "stage",

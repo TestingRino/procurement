@@ -147,6 +147,7 @@
     <label>Move to <select name="new_status">{% for st in status_moves[req.status] %}<option value="{{ st.value }}">{{ STATUS_LABELS[st] }}</option>{% endfor %}</select></label>
     <input name="reason" placeholder="Note / reason (required to cancel)">
     {% if req.status.value == "received" %}<label class="inline"><input type="checkbox" name="override"> close with exceptions (reason required)</label>{% endif %}
+    {% if checklist.sam %}<label class="inline"><input type="checkbox" name="override"> order despite the SAM.gov results (pilot; reason required)</label>{% endif %}
     <button class="secondary">Update status</button>
   </form>
   {% endif %}

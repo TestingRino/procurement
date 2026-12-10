@@ -15,7 +15,7 @@ from app.models import (
 )
 from app.purchasing.common import AFTER_ORDER, effective_status
 from app.purchasing.fulfilment import closeout_problems
-from app.purchasing.ordering import order_advice, order_problems
+from app.purchasing.ordering import order_advice, order_problems, sam_problems
 from app.purchasing.procedure import can_review_po, po_required, rfq_required
 from app.workflow import (
     get_app_settings,
@@ -29,6 +29,7 @@ def checklist(db: Session, req: PurchaseRequest) -> dict[str, list[str]]:
         "order": order_problems(db, req) if status == RequestStatus.APPROVED else [],
         "close": closeout_problems(db, req) if status in AFTER_ORDER else [],
         "advice": order_advice(db, req) if status == RequestStatus.APPROVED else [],
+        "sam": sam_problems(req) if status == RequestStatus.APPROVED else [],
     }
 
 
