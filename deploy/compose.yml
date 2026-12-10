@@ -84,6 +84,9 @@ services:
         . /run/secrets/app_secrets &&
         export PT_DATABASE_URL="postgresql+psycopg://pt_app:$$(cat /run/secrets/db_password)@db/procurement" &&
         exec python -m app.cli send-mail --loop
+    # The daily SAM.gov re-check runs here and saves its evidence files where the app reads them.
+    volumes:
+      - uploads:/data/uploads
     # The image's health check probes the web server, which this container doesn't run. This one reports
     # "unhealthy" if the database is unreachable or queued email is not leaving (see docs/runbooks/monitoring.md).
     healthcheck:

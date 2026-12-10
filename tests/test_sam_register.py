@@ -15,7 +15,7 @@ from app.models import AuditEvent, Vendor, VendorCheck
 from app.sam import demo, register
 from app.storage import path_for
 from tests.conftest import requires_postgres
-from tests.test_production_readiness import ROOT
+from tests.test_production_readiness import ROOT, compose_services
 
 KEY = "SECRET-KEY-123"
 
@@ -218,3 +218,12 @@ def test_REQ_022_app_role_cannot_change_or_remove_checks(db):
                 conn.execute(text("DROP OWNED BY pt_app"))
                 conn.execute(text("DROP ROLE pt_app"))
             conn.commit()
+
+
+def test_REQ_026_the_mail_worker_saves_check_evidence_where_the_app_reads_it():
+    """Requirement REQ-026: the daily re-check runs in the mailer container and saves the SAM.gov evidence, so the
+    mailer mounts the same uploads volume as the app; without it the files stayed inside the mailer container and
+    the vendor's History could not open them."""
+    services = compose_services()
+    assert "uploads:/data/uploads" in services["app"]
+    assert "uploads:/data/uploads" in services["mailer"]
