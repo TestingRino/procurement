@@ -41,15 +41,21 @@ Non-secret settings are in `.smoke.yml` under `env:`. You can add these there on
   `staging-admin@example.com`) and the `PT_LOCAL_ADMIN_PASSWORD` secret. It has both admin
   roles. Changing the secret changes the password at the next start.
 - **Testers:** with `PT_SEED_DEMO_USERS=true` the example people (Riley Requestor, Pat ProjectLead,
-  Frankie Finance, Bailey Buyer, …) exist but have no password. Sign in as the admin, open
-  **Users**, and set a **temporary password** for each tester (or add new people first). Each
-  tester must choose their own password at first sign-in. For local accounts, tick
-  Procurement/Finance admin on the same page.
+  Frankie Finance, Bailey Buyer, …) exist, with their roles and groups, but have no password.
+  Sign in as the admin, open **Users**, and set a **temporary password** for each tester. Each
+  tester must choose their own password at first sign-in. For a new person, add them and give
+  them their roles (tick Procurement/Finance admin) and approval groups **before** setting the
+  temporary password: once an admin has set an account's password, only another admin can give
+  that account roles or approval authority.
 - **Safeguards:**
   - Passwords are scrypt-hashed and must be at least 12 characters.
   - Every failure shows the same message, so it never reveals which accounts exist.
   - An account locks for 15 minutes after 5 wrong passwords.
-  - Admins can't change their own roles.
+  - Admins can't change their own roles, or give themselves approval authority (delegation,
+    a higher limit, a group, a routing rule, a project lead role); another admin must.
+  - Separation of duties testers will notice: a step whose approver is the requestor waits for an
+    admin to assign someone else; the admin who marks a request Ordered can't record its receipt
+    for the requestor or mark its invoice paid.
   - Every password change is recorded in the audit history (never the password itself).
 - **Entra too:** add `PT_OIDC_AUTHORITY`, `PT_OIDC_CLIENT_ID` (in `.smoke.yml`) and the
   `PT_OIDC_CLIENT_SECRET` secret. The sign-in page then also shows "Sign in with Microsoft".

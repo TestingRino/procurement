@@ -13,9 +13,17 @@ All notable changes to this project are recorded here. Format: [Keep a Changelog
 - `docs/REQUIREMENTS.md`: requirements from 2026-12-10 onward, with their tests.
 
 ### Changed
+- An approval step whose approver is the requestor waits for an admin to assign someone else; it is no longer skipped.
+- Admins cannot give themselves approval authority (delegation, a higher limit, groups, routing rules, threshold and review groups, project leads), nor give it to an account whose password they set.
+- The admin who places an order cannot also record its receipt for the requestor or mark its invoice paid.
+- The app and mailer connect as a data-only database role (`pt_app`); migrations run as the owner in a one-shot `migrate` service. Three database password files. Migration 0008.
+- Sign-in requires the Entra tenant configured in `PT_OIDC_AUTHORITY`; linking a pre-created account and email changes are audited.
 - Ordering is blocked while the vendor's SAM.gov result is Flag or Review, as well as when it is marked excluded or its registration has expired. During the pilot, a buyer can override these with a reason, which is audited.
 - `verify-files` also checks the evidence saved by SAM.gov checks.
-- Migration 0008 adds the `vendor_checks` table and the SAM.gov columns on vendors and settings.
+- Migration 0009 adds the `vendor_checks` table (the app role can only read and add rows) and the SAM.gov columns on vendors and settings.
+
+### Fixed
+- Excel uploads are size-checked, unpacked-size-checked and picture-capped before parsing, and parsed off the event loop.
 
 ## [0.1.0] - 2026-12-04
 

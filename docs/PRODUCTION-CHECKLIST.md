@@ -63,7 +63,7 @@ Work top to bottom. Tick a box only when its **Evidence** exists. Nothing here i
   *Evidence:* a test sign-in by an admin and by an ordinary user; Admin pages work for the first, return 403 for the second.
 - [ ] **2.4 Mail:** a connector or relay that lets this server send as `Stellar-Notifications@stephensonstellar.org`; the shared
   mailbox `pr@stephensonstellar.org` exists. Decide where replies go. *Evidence:* a real test message arrives, with correct SPF/DKIM results.
-- [ ] **2.5 Secrets** created on the server only (database password, session key of 48+ random characters, Entra client secret,
+- [ ] **2.5 Secrets** created on the server only (the three database passwords: bootstrap admin, owner, app; session key of 48+ random characters, Entra client secret,
   SMTP password if used, SAM.gov API key if used), following `deploy/app_secrets.example.sh`. *Evidence:* `deploy/preflight.sh` reports them present without printing them.
 - [ ] **2.6 Encrypted backup storage** on a different disk than the data, plus an off-VM copy target. *Evidence:* a test file written and read back.
 
