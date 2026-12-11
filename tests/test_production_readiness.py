@@ -170,12 +170,12 @@ def test_only_the_proxy_is_published_and_third_party_images_are_pinned_by_digest
     text = (ROOT / "deploy" / "compose.yml").read_text()
     assert "@sha256:" in text  # nginx pinned in the file; postgres pinned through PT_POSTGRES_IMAGE
     assert re.search(
-        r"^PT_POSTGRES_IMAGE=\S+@sha256:[0-9a-f]{64}$", (ROOT / "deploy" / ".env.example").read_text(), re.M
+        r"^PT_POSTGRES_IMAGE=\S+@sha256:[0-9a-f]{64}$", (ROOT / "deploy" / "env.example").read_text(), re.M
     )
 
 
 def test_the_environment_example_turns_on_production_logging():
-    env = (ROOT / "deploy" / ".env.example").read_text()
+    env = (ROOT / "deploy" / "env.example").read_text()
     assert re.search(r"^PT_LOG_FORMAT=json$", env, re.M)
     assert "PT_MAIL_FROM=" in env and not re.search(r"(PASSWORD|SECRET|TOKEN)=\S+", env), (
         "no secret values in the example"

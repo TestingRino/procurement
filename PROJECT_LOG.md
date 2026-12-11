@@ -22,7 +22,7 @@
 - The integrated test found nine defects, each fixed test first: the app role could not read the schema version (REQ-007); the restore drill's default file check (REQ-010); proxy 502 after an app restart (REQ-011); the verifier ignored `--cafile` for the certificate (REQ-012); the mailer's health check never loaded its settings (REQ-013); the database health check could pass during first-start initialization (REQ-014); worker SAM.gov evidence was not on the shared volume (REQ-026); a new UEI or CAGE kept the old result (REQ-023); demo vendors were missing from the fictional SAM.gov data (REQ-028). Four had been present since the import.
 - Suites on the final commits: SQLite 313 passed, 6 skipped; PostgreSQL 16.10 318 passed, 1 skipped; plus 2 tests from the import that failed between 7 pm and midnight Eastern, here and on `main`, because business dates were UTC dates (fixed below).
 - Business dates fixed (branch `fix/business-dates`, REQ-015): dates in `PT_TIMEZONE` (America/Chicago), not UTC, wherever the app takes today's date or turns a stored timestamp into a date (fiscal year, business days, need-by checks, SAM.gov expiry, exports). 318 passed, 6 skipped on SQLite with the machine clock in New York, UTC and Tokyo.
-- Open: the app and mailer containers need outbound HTTPS to `*.sam.gov` without TLS inspection (runbook step 6); `PT_SAM_API_HOST` and `PT_SAM_DEMO` are not yet in `deploy/.env.example`; the SAM.gov key's lifetime is unknown.
+- Open: the app and mailer containers need outbound HTTPS to `*.sam.gov` without TLS inspection (runbook step 6); the SAM.gov key's lifetime is unknown.
 
 ---
 

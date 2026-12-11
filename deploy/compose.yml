@@ -2,7 +2,7 @@
 # See docs/runbooks/deploy-onprem.md for the numbered run sheet.
 #
 # Images are pinned by digest. PT_POSTGRES_IMAGE comes from deploy/.env (the verified value is in
-# .env.example and docs/TOOLING.md); compose refuses to start without it.
+# env.example and docs/TOOLING.md); compose refuses to start without it.
 name: procurement
 
 x-app-env: &app-env
@@ -13,7 +13,7 @@ x-app-env: &app-env
 
 services:
   db:
-    image: ${PT_POSTGRES_IMAGE:?Set PT_POSTGRES_IMAGE in deploy/.env (copy it from .env.example)}
+    image: ${PT_POSTGRES_IMAGE:?Set PT_POSTGRES_IMAGE in deploy/.env (copy it from env.example)}
     restart: unless-stopped
     environment:
       POSTGRES_DB: procurement

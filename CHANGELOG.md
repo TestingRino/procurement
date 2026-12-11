@@ -14,6 +14,7 @@ All notable changes to this project are recorded here. Format: [Keep a Changelog
 - `docs/REQUIREMENTS.md`: requirements from 2026-12-10 onward, with their tests.
 
 ### Changed
+- `deploy/.env.example` is now `deploy/env.example`, so it shows in a directory listing. It also lists `PT_TIMEZONE`, `PT_SAM_API_HOST` and `PT_SAM_DEMO`. Copy it to `deploy/.env` as before.
 - An approval step whose approver is the requestor waits for an admin to assign someone else; it is no longer skipped.
 - Admins cannot give themselves approval authority (delegation, a higher limit, groups, routing rules, threshold and review groups, project leads), nor give it to an account whose password they set.
 - The admin who places an order cannot also record its receipt for the requestor or mark its invoice paid.

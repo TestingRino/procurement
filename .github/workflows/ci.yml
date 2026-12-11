@@ -9,7 +9,7 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     # Production runs on PostgreSQL, so the tests and migrations run on it too (the same image digest as
-    # deploy/.env.example). SQLite is kept for the quick local path developers use.
+    # deploy/env.example). SQLite is kept for the quick local path developers use.
     services:
       postgres:
         image: postgres:16.10-bookworm@sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74

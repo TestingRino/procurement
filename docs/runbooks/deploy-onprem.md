@@ -66,7 +66,7 @@ Expect: `docker compose version` prints v2.x.
 
 ## 3. PostgreSQL image (already pinned)
 
-`deploy/.env.example` already contains the verified value
+`deploy/env.example` already contains the verified value
 `postgres:16.10-bookworm@sha256:38471f33…` (checked 2026-11-10; full digest in
 `docs/TOOLING.md`). Nothing to do unless you are upgrading PostgreSQL. To re-check it from a
 machine that can reach Docker Hub:
@@ -75,7 +75,7 @@ machine that can reach Docker Hub:
 docker buildx imagetools inspect postgres:16.10-bookworm --format '{{json .Manifest.Digest}}'
 ```
 
-Expect the same digest as in `.env.example`. If it differs, stop and ask the developer.
+Expect the same digest as in `env.example`. If it differs, stop and ask the developer.
 
 ## 4. DNS and TLS certificate
 
@@ -113,13 +113,13 @@ its pinned hash.
 ## 6. Configuration and secrets
 
 ```bash
-cd /opt/procurement/deploy && cp .env.example .env && chmod 600 .env
+cd /opt/procurement/deploy && cp env.example .env && chmod 600 .env
 ```
 
 Edit `.env` and set the following. None of these values are secrets.
 
 - `PT_VERSION`: the commit tag from step 5
-- `PT_POSTGRES_IMAGE`: leave the value from `.env.example`
+- `PT_POSTGRES_IMAGE`: leave the value from `env.example`
 - `PT_BASE_URL`: `https://<hostname>`
 - `PT_OIDC_AUTHORITY`: `https://login.microsoftonline.us/<tenant-id>/v2.0`. The app accepts only tokens from
   this tenant, so it must hold your tenant ID (not `common` or `organizations`, which sign nobody in)

@@ -34,7 +34,7 @@ else fail "docker compose plugin" "Install docker-compose-plugin from Docker's a
 
 echo "Settings (.env)"
 if [[ ! -f .env ]]; then
-  fail ".env exists" "cp .env.example .env && chmod 600 .env, then fill it in (step 6)."
+  fail ".env exists" "cp env.example .env && chmod 600 .env, then fill it in (step 6)."
 else
   [[ "$(mode_of .env)" =~ ^6[04]0$ ]] && pass ".env permissions $(mode_of .env)" || fail ".env permissions $(mode_of .env)" "chmod 600 .env"
   # shellcheck disable=SC1091
@@ -43,7 +43,7 @@ else
     [[ -n "${!k:-}" ]] && pass "$k is set" || fail "$k is set" "Fill in $k in .env."
   done
   [[ "${PT_POSTGRES_IMAGE:-}" == *@sha256:* ]] && pass "PostgreSQL image pinned by digest" \
-    || fail "PostgreSQL image pinned by digest" "Use the value from .env.example (name@sha256:...)."
+    || fail "PostgreSQL image pinned by digest" "Use the value from env.example (name@sha256:...)."
   [[ "${PT_BASE_URL:-}" == https://* ]] && pass "PT_BASE_URL uses https" || fail "PT_BASE_URL uses https" "Set PT_BASE_URL=https://<hostname>."
   case "${PT_OIDC_AUTHORITY:-}" in
     https://login.microsoftonline.us/*/v2.0) pass "OIDC authority is GCC High (login.microsoftonline.us)";;
