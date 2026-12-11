@@ -19,6 +19,7 @@ ID ranges are reserved per piece of work so branches can add rows without collid
 | REQ-010 | The restore drill's file check connects to the restored database as the app role with the app role's password, and runs as the user who unpacked the backup, so it can read the private scratch folder (`deploy/restore-drill.sh`). | `test_REQ_010_*` in `tests/test_backup_tools.py` |
 | REQ-011 | The proxy looks the app up through Docker's DNS on each use, so a restarted or recreated app container is reachable without restarting the proxy (`deploy/nginx.conf`). | `test_REQ_011_*` in `tests/test_production_readiness.py` |
 | REQ-012 | The deployment verifier's certificate check trusts the internal CA given with `--cafile`, like its other requests (`scripts/verify_deployment.py`). | `test_REQ_012_*` in `tests/test_verify_deployment.py` |
+| REQ-013 | The mailer's Docker health check loads the same secrets file and app-role database URL as the mailer, so it reports the mailer's real state (`deploy/compose.yml`). | `test_REQ_013_*` in `tests/test_production_readiness.py` |
 
 ## SAM.gov vendor register (REQ-020 to REQ-039)
 

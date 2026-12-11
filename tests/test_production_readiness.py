@@ -158,7 +158,7 @@ def test_every_container_reports_its_health():
     for name in ("db", "mailer"):
         assert "healthcheck:" in services[name] and "disable: true" not in services[name], name
     assert "HEALTHCHECK" in (ROOT / "Dockerfile").read_text()
-    assert '"health"' in services["mailer"] and "app.cli" in services["mailer"], "the mailer reports queue health"
+    assert "app.cli health" in services["mailer"], "the mailer reports queue health"
 
 
 def test_only_the_proxy_is_published_and_third_party_images_are_pinned_by_digest():
@@ -221,3 +221,15 @@ def test_REQ_011_proxy_looks_the_app_up_again_after_it_restarts():
     assert re.search(r"^\s*set \$app_upstream http://app:8080;", conf, re.M)
     assert re.search(r"^\s*proxy_pass \$app_upstream;", conf, re.M)
     assert not re.search(r"proxy_pass http://app", conf)
+
+
+def test_REQ_013_mailer_health_check_loads_the_mailers_settings():
+    """Requirement REQ-013: Docker runs a health check as a new process with only the container's environment,
+    not the entrypoint's exports, so the mailer's check sources the secrets file and sets the app role's
+    database URL itself. Without them the settings refuse to load and the mailer is always unhealthy."""
+    mailer = compose_services()["mailer"]
+    check = mailer[mailer.index("healthcheck:") : mailer.index("interval:")]
+    assert "CMD-SHELL" in check
+    assert ". /run/secrets/app_secrets" in check
+    assert 'PT_DATABASE_URL="postgresql+psycopg://pt_app:$$(cat /run/secrets/db_password)@db/procurement"' in check
+    assert "python -m app.cli health --only database,mail" in check

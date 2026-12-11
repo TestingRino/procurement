@@ -25,10 +25,11 @@ All notable changes to this project are recorded here. Format: [Keep a Changelog
 
 ### Fixed
 - Excel uploads are size-checked, unpacked-size-checked and picture-capped before parsing, and parsed off the event loop.
-- The app role can read the migration version, so the deep health check and the mailer's health check pass with the role split.
+- The app role can read the migration version, so the deep health check passes with the role split.
 - The restore drill's file check connects as the app role and runs as the user running the drill (it could not connect or read the files before).
 - The proxy looks the app up again after the app restarts or is recreated (it answered 502 until restarted).
 - The deployment verifier's certificate check uses `--cafile`.
+- The mailer's health check loads the mailer's settings; it could not start before, so the mailer always reported unhealthy.
 
 ## [0.1.0] - 2026-12-04
 
