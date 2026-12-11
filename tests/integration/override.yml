@@ -1,0 +1,40 @@
+# Integration stack on top of deploy/compose.yml: staging settings from the work folder (prepare.sh), the
+# proxy on 127.0.0.1:18443 with a self-signed certificate, and a `cli` service that runs
+# `python -m app.cli ...` as the app role, exactly as run sheet step 8 does. Needs Docker Compose 2.24+.
+services:
+  migrate:
+    env_file: !override ["${INTEG_WORK}/stack.vars"]
+    environment: {PT_ENV: staging}
+  app:
+    env_file: !override ["${INTEG_WORK}/stack.vars"]
+    environment: {PT_ENV: staging}
+  mailer:
+    env_file: !override ["${INTEG_WORK}/stack.vars"]
+    environment: {PT_ENV: staging}
+  proxy:
+    ports: !override ["127.0.0.1:18443:8443"]
+    volumes: !override
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${INTEG_WORK}/tls:/etc/nginx/tls:ro
+  cli:
+    image: procurement-tracker:${PT_VERSION}
+    profiles: [tools]
+    env_file: ["${INTEG_WORK}/stack.vars"]
+    environment: {PT_ENV: staging, PT_AUTH_MODE: oidc}
+    secrets: [db_password, app_secrets]
+    volumes:
+      - uploads:/data/uploads
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        . /run/secrets/app_secrets &&
+        export PT_DATABASE_URL="postgresql+psycopg://pt_app:$$(cat /run/secrets/db_password)@db/procurement" &&
+        exec python -m app.cli "$$@"
+      - cli
+    networks: [backend]
+secrets:
+  db_admin_password: {file: "${INTEG_WORK}/pw/db_admin_password"}
+  db_owner_password: {file: "${INTEG_WORK}/pw/db_owner_password"}
+  db_password: {file: "${INTEG_WORK}/pw/db_password"}
+  app_secrets: {file: "${INTEG_WORK}/pw/app_env.sh"}

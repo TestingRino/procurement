@@ -1,0 +1,7 @@
+#!/bin/sh
+# docker compose for the integration stack (project ptinteg): deploy/compose.yml plus override.yml.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+INTEG_WORK="${INTEG_WORK:-${XDG_CACHE_HOME:-$HOME/.cache}/procurement-integ}"
+export INTEG_WORK
+exec docker compose --env-file "$INTEG_WORK/stack.vars" \
+  -f "$HERE/../../deploy/compose.yml" -f "$HERE/override.yml" -p ptinteg "$@"

@@ -20,6 +20,7 @@ $P -m pytest --cov=app --cov-report=term-missing
 ruff format app tests migrations scripts && ruff check app tests migrations scripts
 $P -m alembic upgrade head && $P -m alembic check  # after any model change
 $P -m uvicorn app.main:app --reload               # dev login, SQLite
+PYTHON=$P tests/integration/run_all.sh           # full on-prem stack, scenarios 1-5 (~5 min)
 ```
 
 ## Architecture
@@ -39,6 +40,7 @@ $P -m uvicorn app.main:app --reload               # dev login, SQLite
 - pytest; coverage of changed files ≥ 80% (≥ 90% for money handling).
 - New tests are named `test_REQ_###_description` and listed in `docs/REQUIREMENTS.md`. Existing tests keep their names until they are touched.
 - Never tune a test to pass; fix the code.
+- `tests/integration/` drives the full compose stack through the web pages (scripts, not pytest; see its README). Run it before a release and after any change to `deploy/`.
 
 ## Branches and pull requests
 

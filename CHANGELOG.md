@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Format: [Keep a Changelog
 ## [Unreleased]
 
 ### Added
+- `tests/integration/`: integrated scenario tests of the on-prem stack through the web pages, with the operations scripts (`run_all.sh`).
 - `CLAUDE.md`, `PROJECT_LOG.md` and this changelog.
 - SAM.gov vendor register: check a vendor from Admin → Vendors, results (Clear, Review, Flag) with reasons, history with evidence files, filters, and settings for the expiry warning, re-check age and daily limit.
 - Daily SAM.gov re-check in the mail worker (the mailer container now mounts the uploads volume for the check evidence) and a `sam-check` command.
