@@ -86,8 +86,14 @@ services:
         exec python -m app.cli send-mail --loop
     # The image's health check probes the web server, which this container doesn't run. This one reports
     # "unhealthy" if the database is unreachable or queued email is not leaving (see docs/runbooks/monitoring.md).
+    # Docker runs it as a new process without the entrypoint's exports, so it loads the same settings itself.
     healthcheck:
-      test: ["CMD", "python", "-m", "app.cli", "health", "--only", "database,mail"]
+      test:
+        - CMD-SHELL
+        - >-
+          . /run/secrets/app_secrets &&
+          PT_DATABASE_URL="postgresql+psycopg://pt_app:$$(cat /run/secrets/db_password)@db/procurement"
+          python -m app.cli health --only database,mail
       interval: 60s
       timeout: 20s
       retries: 3
