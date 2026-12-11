@@ -22,6 +22,7 @@ All notable changes to this project are recorded here. Format: [Keep a Changelog
 - The proxy looks the app up again after the app restarts or is recreated (it answered 502 until restarted).
 - The deployment verifier's certificate check uses `--cafile`.
 - The mailer's health check loads the mailer's settings; it could not start before, so the mailer always reported unhealthy.
+- On a new install, `migrate` waits for the real database server; the health check could pass during the first-start init scripts, and `docker compose up` then failed.
 
 ## [0.1.0] - 2026-12-04
 

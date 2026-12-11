@@ -233,3 +233,12 @@ def test_REQ_013_mailer_health_check_loads_the_mailers_settings():
     assert ". /run/secrets/app_secrets" in check
     assert 'PT_DATABASE_URL="postgresql+psycopg://pt_app:$$(cat /run/secrets/db_password)@db/procurement"' in check
     assert "python -m app.cli health --only database,mail" in check
+
+
+def test_REQ_014_database_is_healthy_only_once_it_takes_network_connections():
+    """Requirement REQ-014: on first start the postgres image runs its init scripts on a temporary server that
+    listens only on the local socket, then stops it. The health check probes over TCP, so `migrate` waits for
+    the real server instead of starting against the temporary one and losing its connection."""
+    db = compose_services()["db"]
+    check = db[db.index("healthcheck:") : db.index("interval:")]
+    assert re.search(r"pg_isready -h 127\.0\.0\.1 ", check)
