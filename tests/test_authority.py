@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -13,7 +13,7 @@ from app.models import AuditEvent, CostType, RouteKind, RouteRule
 from tests.conftest import login
 from tests.test_workflow import make_request
 
-TOMORROW = date.today() + timedelta(days=1)
+TOMORROW = wf.today() + timedelta(days=1)
 
 
 def test_REQ_003_admin_cannot_delegate_another_approvers_steps_to_themselves(db, users):
@@ -144,9 +144,9 @@ def test_REQ_004_orderer_cannot_record_receipt_for_the_requestor(db, users):
     req = _ordered(db, users)
     line = req.lines[0]
     with pytest.raises(wf.WorkflowError, match="You placed this order"):
-        pu.record_receipt(db, req, users["buyer"], {line.id: Decimal("1")}, date.today(), on_behalf_reason="Away")
+        pu.record_receipt(db, req, users["buyer"], {line.id: Decimal("1")}, wf.today(), on_behalf_reason="Away")
     assert not req.receipts
-    pu.record_receipt(db, req, users["buyer2"], {line.id: Decimal("1")}, date.today(), on_behalf_reason="Away")
+    pu.record_receipt(db, req, users["buyer2"], {line.id: Decimal("1")}, wf.today(), on_behalf_reason="Away")
     assert len(req.receipts) == 1
 
 
@@ -156,11 +156,11 @@ def test_REQ_004_orderer_cannot_mark_an_invoice_paid(db, users):
     from app.models import InvoiceStatus
 
     req = _ordered(db, users)
-    inv = pu.add_invoice(db, req, users["buyer"], "INV-1", date.today(), req.final_order_amount)
+    inv = pu.add_invoice(db, req, users["buyer"], "INV-1", wf.today(), req.final_order_amount)
     with pytest.raises(wf.WorkflowError, match="another admin must mark the invoice paid"):
-        pu.set_invoice_status(db, req, inv, users["buyer"], InvoiceStatus.PAID, date.today(), "ACH")
+        pu.set_invoice_status(db, req, inv, users["buyer"], InvoiceStatus.PAID, wf.today(), "ACH")
     assert inv.status != InvoiceStatus.PAID
-    pu.set_invoice_status(db, req, inv, users["finance"], InvoiceStatus.PAID, date.today(), "ACH")
+    pu.set_invoice_status(db, req, inv, users["finance"], InvoiceStatus.PAID, wf.today(), "ACH")
     assert inv.status == InvoiceStatus.PAID
 
 

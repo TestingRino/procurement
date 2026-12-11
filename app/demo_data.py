@@ -13,7 +13,7 @@ import io
 import secrets
 import struct
 import zlib
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -129,8 +129,8 @@ def create_demo_requests(db: Session) -> list[str]:
                 name=name,
                 uei=uei,
                 business_size=size,
-                sam_checked_on=date.today() - timedelta(days=3),
-                sam_expires_on=date.today() + timedelta(days=250),
+                sam_checked_on=wf.today() - timedelta(days=3),
+                sam_expires_on=wf.today() + timedelta(days=250),
             )
             db.add(v)
         vendors[name] = v
@@ -158,7 +158,7 @@ def create_demo_requests(db: Session) -> list[str]:
             account=one(Account, account),
             project=project,
             location=None if services else locations[min(location, len(locations) - 1)],
-            need_by_date=date.today() + timedelta(days=need),
+            need_by_date=wf.today() + timedelta(days=need),
             category=one(PurchaseCategory, category),
             competition_type=comp,
             quotes_received=quotes if comp == CompetitionType.COMPETED else None,
@@ -167,7 +167,7 @@ def create_demo_requests(db: Session) -> list[str]:
             deliver_to_poc=who.display_name,
         )
         if services:
-            r.pop_start, r.pop_end = date.today() + timedelta(days=14), date.today() + timedelta(days=380)
+            r.pop_start, r.pop_end = wf.today() + timedelta(days=14), wf.today() + timedelta(days=380)
         for i, (desc, qty, uom, price, vendor) in enumerate(lines, 1):
             r.lines.append(
                 LineItem(
@@ -216,7 +216,7 @@ def create_demo_requests(db: Session) -> list[str]:
         wf.set_status(db, r, rep, RequestStatus.ORDERED, "")
         if r.po_number:
             _attach(db, r, rep, f"PO-{r.po_number}-executed.pdf", quote, "Executed PO")
-            pu.record_po_executed(db, r, rep, date.today())
+            pu.record_po_executed(db, r, rep, wf.today())
 
     # 1. Closed: office supplies (indirect), received, invoiced and paid.
     r1 = make(
@@ -234,9 +234,9 @@ def create_demo_requests(db: Session) -> list[str]:
     wf.submit(db, r1, users["requestor"])
     approve(r1, "hr", "finance")
     order(r1, "Bossier Office Supply")
-    pu.record_receipt(db, r1, users["requestor"], {li.id: li.quantity for li in r1.lines}, date.today())
-    inv = pu.add_invoice(db, r1, users["buyer"], "BOS-44120", date.today(), r1.final_order_amount)
-    pu.set_invoice_status(db, r1, inv, users["finance"], InvoiceStatus.PAID, date.today(), "ACH 20391")
+    pu.record_receipt(db, r1, users["requestor"], {li.id: li.quantity for li in r1.lines}, wf.today())
+    inv = pu.add_invoice(db, r1, users["buyer"], "BOS-44120", wf.today(), r1.final_order_amount)
+    pu.set_invoice_status(db, r1, inv, users["finance"], InvoiceStatus.PAID, wf.today(), "ACH 20391")
     wf.set_status(db, r1, users["finance"], RequestStatus.CLOSED, "Demo: files kept in shared drive", override=True)
 
     # 2. Ordered, partly received: laptops (direct, IT review, asset-tagged, small overrun).
@@ -288,7 +288,7 @@ def create_demo_requests(db: Session) -> list[str]:
     wf.reassign_step(db, r2, lead_step, users["buyer"], users["hr"], None, "Requestor is the Project Lead")
     approve(r2, "itsec", "hr", "proglead", "finance", "exec")
     order(r2, "Framework Computer", amount=str(r2.total + Decimal("3704.95")))
-    pu.record_receipt(db, r2, users["projlead"], {r2.lines[0].id: Decimal("10")}, date.today(), note="6 on backorder")
+    pu.record_receipt(db, r2, users["projlead"], {r2.lines[0].id: Decimal("10")}, wf.today(), note="6 on backorder")
     pu.add_assets(
         db,
         r2,
@@ -416,15 +416,15 @@ def create_demo_requests(db: Session) -> list[str]:
     vet(r9, "CDW Government")
     pu.assign_rfq_number(db, r9, rep)
     _attach(db, r9, rep, f"RFQ-{r9.rfq_number}.pdf", quote, "RFQ")
-    pu.update_rfq(db, r9, rep, date.today() - timedelta(days=6), date.today() - timedelta(days=1))
-    pu.add_quote(db, r9, rep, "CDW Government", Decimal("14480.00"), date.today() - timedelta(days=2))
+    pu.update_rfq(db, r9, rep, wf.today() - timedelta(days=6), wf.today() - timedelta(days=1))
+    pu.add_quote(db, r9, rep, "CDW Government", Decimal("14480.00"), wf.today() - timedelta(days=2))
     pu.add_quote(
         db,
         r9,
         rep,
         "Insight Public Sector",
         Decimal("15125.50"),
-        date.today() - timedelta(days=1),
+        wf.today() - timedelta(days=1),
         "Includes 3-year on-site warranty",
     )
 

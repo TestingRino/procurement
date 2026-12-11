@@ -6,7 +6,7 @@ import hashlib
 import io
 import re
 import zipfile
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -42,9 +42,9 @@ def approve_all(db, req, users, who=("projlead", "proglead", "finance")):
 
 
 def vendor(db, **kw):
-    kw.setdefault("sam_expires_on", date.today() + timedelta(days=300))
+    kw.setdefault("sam_expires_on", wf.today() + timedelta(days=300))
     v = Vendor(
-        name=kw.pop("name", "Framework"), uei="ABCDEF123456", business_size="SB", sam_checked_on=date.today(), **kw
+        name=kw.pop("name", "Framework"), uei="ABCDEF123456", business_size="SB", sam_checked_on=wf.today(), **kw
     )
     db.add(v)
     db.flush()
@@ -89,7 +89,7 @@ def ready_to_order(db, req, v=None, amount=None):
     for c in ("SAM entity report", "SAM exclusions report", "Size and socio form", "RFQ"):
         attach(db, req, c)
     if pu.rfq_required(db, req):
-        req.rfq_number, req.rfq_issued_on = "2027-001", date.today()
+        req.rfq_number, req.rfq_issued_on = "2027-001", wf.today()
         req.quotes.append(Quote(vendor_name="Framework", amount=req.final_order_amount, selected=True))
         req.selection_confirmed_by = "Taylor Kelley"
     if pu.po_required(db, req):
@@ -205,13 +205,13 @@ def test_group_member_over_limit_cannot_approve(db, users):
 def test_delegation_moves_pending_and_new_steps(db, users):
     req = make_request(db, users["requestor"])
     wf.submit(db, req, users["requestor"])
-    moved = wf.set_delegation(db, users["projlead"], users["exec"], date.today() + timedelta(days=5), users["projlead"])
+    moved = wf.set_delegation(db, users["projlead"], users["exec"], wf.today() + timedelta(days=5), users["projlead"])
     assert moved == 1 and req.current_steps[0].user == users["exec"]
     other = make_request(db, users["requestor"])
     wf.submit(db, other, users["requestor"])
     assert other.current_steps[0].user == users["exec"] and "Delegated by" in other.current_steps[0].comment
     with pytest.raises(wf.WorkflowError, match="also delegating"):
-        wf.set_delegation(db, users["hr"], users["projlead"], date.today() + timedelta(days=1), users["hr"])
+        wf.set_delegation(db, users["hr"], users["projlead"], wf.today() + timedelta(days=1), users["hr"])
 
 
 def test_admin_separation_of_duties(db, users):
@@ -249,9 +249,9 @@ def test_order_gate(db, users):
     ready_to_order(db, req, vendor(db, sam_excluded=True))
     assert "EXCLUDED" in " ".join(pu.order_problems(db, req))
     req.vendor_record.sam_excluded = False
-    req.vendor_record.sam_checked_on = date.today() - timedelta(days=31)
+    req.vendor_record.sam_checked_on = wf.today() - timedelta(days=31)
     assert "SAM.gov" in " ".join(pu.order_problems(db, req))
-    req.vendor_record.sam_checked_on = date.today()
+    req.vendor_record.sam_checked_on = wf.today()
     wf.set_status(db, req, users["buyer"], RequestStatus.ORDERED, "")
     assert req.business_size == "SB" and req.buyer == users["buyer"] and req.ordered_at
 
@@ -272,7 +272,7 @@ def test_overrun_tolerance_15_percent(db, users, final, reapproval):
 
 def test_invoice_overrun_after_order_reapproves_and_returns_to_ordered(db, users):
     req = ordered_request(db, users)
-    pu.add_invoice(db, req, users["buyer"], "INV-1", date.today(), D("130.00"))
+    pu.add_invoice(db, req, users["buyer"], "INV-1", wf.today(), D("130.00"))
     assert req.status == RequestStatus.IN_APPROVAL and req.resume_status == RequestStatus.ORDERED
     approve_all(db, req, users)
     assert req.status == RequestStatus.ORDERED
@@ -280,13 +280,13 @@ def test_invoice_overrun_after_order_reapproves_and_returns_to_ordered(db, users
 
 def test_rejected_overrun_blocks_closeout(db, users):
     req = ordered_request(db, users)
-    pu.add_invoice(db, req, users["buyer"], "INV-1", date.today(), D("130.00"))
+    pu.add_invoice(db, req, users["buyer"], "INV-1", wf.today(), D("130.00"))
     step = next(s for s in req.current_steps if s.state == StepState.PENDING)
     wf.decide(db, req, step, users["projlead"], "reject", "Too much")
     assert req.status == RequestStatus.ORDERED
     assert any("never approved" in p for p in pu.closeout_problems(db, req))
     with pytest.raises(wf.WorkflowError, match="Don't pay"):
-        pu.set_invoice_status(db, req, req.invoices[0], users["buyer"], InvoiceStatus.PAID, date.today(), "ACH")
+        pu.set_invoice_status(db, req, req.invoices[0], users["buyer"], InvoiceStatus.PAID, wf.today(), "ACH")
 
 
 # ------------------------------------------------------------------ receipt, payment, closeout
@@ -297,26 +297,26 @@ def test_requestor_confirms_receipt_partial_then_full(db, users):
     line = req.lines[0]
     line.quantity = D("4")
     with pytest.raises(wf.WorkflowError, match="requestor"):
-        pu.record_receipt(db, req, users["buyer"], {line.id: D("1")}, date.today())
-    pu.record_receipt(db, req, users["requestor"], {line.id: D("3")}, date.today())
+        pu.record_receipt(db, req, users["buyer"], {line.id: D("1")}, wf.today())
+    pu.record_receipt(db, req, users["requestor"], {line.id: D("3")}, wf.today())
     assert req.status == RequestStatus.ORDERED and "partly" in req.status_label
     with pytest.raises(wf.WorkflowError, match="more than"):
-        pu.record_receipt(db, req, users["requestor"], {line.id: D("2")}, date.today())
-    pu.record_receipt(db, req, users["buyer2"], {line.id: D("1")}, date.today(), on_behalf_reason="Requestor on leave")
+        pu.record_receipt(db, req, users["requestor"], {line.id: D("2")}, wf.today())
+    pu.record_receipt(db, req, users["buyer2"], {line.id: D("1")}, wf.today(), on_behalf_reason="Requestor on leave")
     assert req.status == RequestStatus.RECEIVED and req.received_at
-    pu.record_receipt(db, req, users["requestor"], {line.id: D("-1")}, date.today(), note="1 damaged, returned")
+    pu.record_receipt(db, req, users["requestor"], {line.id: D("-1")}, wf.today(), note="1 damaged, returned")
     assert req.status == RequestStatus.ORDERED
 
 
 def test_closeout_checklist_and_close(db, users):
     req = ordered_request(db, users)
-    pu.record_receipt(db, req, users["requestor"], {req.lines[0].id: req.lines[0].quantity}, date.today())
+    pu.record_receipt(db, req, users["requestor"], {req.lines[0].id: req.lines[0].quantity}, wf.today())
     probs = " ".join(pu.closeout_problems(db, req))
     assert "Record the invoice" in probs and "purchase order" in probs
     with pytest.raises(wf.WorkflowError, match="checklist"):
         wf.set_status(db, req, users["buyer"], RequestStatus.CLOSED, "")
-    inv = pu.add_invoice(db, req, users["buyer"], "INV-9", date.today(), req.final_order_amount)
-    pu.set_invoice_status(db, req, inv, users["finance"], InvoiceStatus.PAID, date.today(), "ACH 55")
+    inv = pu.add_invoice(db, req, users["buyer"], "INV-9", wf.today(), req.final_order_amount)
+    pu.set_invoice_status(db, req, inv, users["finance"], InvoiceStatus.PAID, wf.today(), "ACH 55")
     for cat in ("Purchase order", "Invoice"):
         db.add(
             Attachment(
@@ -339,7 +339,7 @@ def test_closeout_checklist_and_close(db, users):
 
 def test_close_with_exceptions_needs_reason(db, users):
     req = ordered_request(db, users)
-    pu.record_receipt(db, req, users["requestor"], {req.lines[0].id: req.lines[0].quantity}, date.today())
+    pu.record_receipt(db, req, users["requestor"], {req.lines[0].id: req.lines[0].quantity}, wf.today())
     with pytest.raises(wf.WorkflowError):
         wf.set_status(db, req, users["buyer"], RequestStatus.CLOSED, "", override=True)
     wf.set_status(db, req, users["buyer"], RequestStatus.CLOSED, "Vendor out of business; paid by card", override=True)
@@ -395,7 +395,7 @@ def test_web_receipt_queue_reports_vendors_me(client, db, users):
     assert "Confirm receipt" in page
     r = client.post(
         f"/requests/{req.id}/receipts",
-        data={"csrf_token": csrf, f"qty_{req.lines[0].id}": "1", "received_on": date.today().isoformat()},
+        data={"csrf_token": csrf, f"qty_{req.lines[0].id}": "1", "received_on": wf.today().isoformat()},
     )
     assert r.status_code == 200
     db.expire_all()
@@ -428,7 +428,7 @@ def test_web_vendor_sam_check(client, db, users):
         },
     )
     v = db.scalar(select(Vendor).where(Vendor.name == "Acme"))
-    assert v.uei == "ABC123DEF456" and v.sam_checked_on == date.today()
+    assert v.uei == "ABC123DEF456" and v.sam_checked_on == wf.today()
 
 
 def test_new_request_form_has_new_fields(client, users):
@@ -446,9 +446,9 @@ def test_category_seed(db):
 
 def test_unrelated_edit_during_reapproval_does_not_restart_it(db, users):
     req = ordered_request(db, users)
-    pu.add_invoice(db, req, users["buyer"], "INV-1", date.today(), D("130.00"))
+    pu.add_invoice(db, req, users["buyer"], "INV-1", wf.today(), D("130.00"))
     round_no = req.approval_round
     wf.after_admin_edit(db, req, users["buyer"], req.approval_amount)  # e.g. fixed a typo in the title
     assert req.approval_round == round_no
-    pu.add_invoice(db, req, users["buyer"], "INV-2", date.today(), D("40.00"))  # now 170: >15% over 130
+    pu.add_invoice(db, req, users["buyer"], "INV-2", wf.today(), D("40.00"))  # now 170: >15% over 130
     assert req.approval_round == round_no + 1 and req.resume_status == RequestStatus.ORDERED

@@ -390,7 +390,7 @@ def queue(request: Request, user: User = Depends(admin_user), db: Session = Depe
     t = wf.today()
 
     def age(r: PurchaseRequest) -> int | None:
-        return (t - r.approved_at.date()).days if r.approved_at else None
+        return (t - wf.local_date(r.approved_at)).days if r.approved_at else None
 
     # The PR Tracker (HR procedure step 7): new approvals wait for a Rep to accept them.
     # Rows brought in from the old PR Log are history: they never "wait for a Rep", and sit in their own

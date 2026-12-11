@@ -125,6 +125,7 @@ Edit `.env` and set the following. None of these values are secrets.
   this tenant, so it must hold your tenant ID (not `common` or `organizations`, which sign nobody in)
 - `PT_OIDC_CLIENT_ID`
 - `PT_SMTP_HOST` and `PT_MAIL_FROM`
+- `PT_TIMEZONE`, only if business dates are not in `America/Chicago` (the default in `compose.yml`)
 
 Create the secret files. The directory is private. The files are world-readable only inside
 that private directory, because both the database container and the app container need to read

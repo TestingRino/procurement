@@ -12,11 +12,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger("procurement.config")
+
+DEVELOPMENT_TIMEZONE = "America/Chicago"  # the organization's zone (operator, 2026-12-10)
 
 
 class Settings(BaseSettings):
@@ -78,6 +81,10 @@ class Settings(BaseSettings):
     sam_api_key: str = Field(default="", repr=False)
     sam_api_host: str = "api.sam.gov"  # api-alpha.sam.gov is SAM.gov's test system (needs an alpha key)
     sam_demo: bool = False  # answer from fictional data instead of SAM.gov (demos and staging only)
+
+    # The zone business dates are in (order, receipt and payment dates, fiscal years). Timestamps stay UTC.
+    # Required in staging and production; development uses the organization's zone.
+    timezone: str = ""
 
     @property
     def allowed_extensions(self) -> set[str]:
@@ -154,6 +161,22 @@ class Settings(BaseSettings):
         if not self.session_secret:
             # Development/test only: a fixed, obviously-insecure key.
             self.session_secret = "dev-only-insecure-session-secret-change-me!!"  # noqa: S105
+        return self
+
+    @model_validator(mode="after")
+    def _business_timezone(self) -> Settings:
+        if not self.timezone:
+            if self.env in ("staging", "production"):
+                raise ValueError(
+                    "Refusing to start: PT_TIMEZONE is required (the zone business dates are in, e.g. America/Chicago)"
+                )
+            self.timezone = DEVELOPMENT_TIMEZONE
+        try:
+            ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ValueError) as e:
+            raise ValueError(
+                f"Refusing to start: PT_TIMEZONE {self.timezone!r} is not a timezone name such as America/Chicago"
+            ) from e
         return self
 
 

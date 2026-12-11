@@ -21,7 +21,7 @@ from app.sam import demo, sam
 from app.sam.assess import Check, assess
 from app.sam.models import VendorCheck
 from app.storage import save_bytes
-from app.workflow import WorkflowError, audit, get_app_settings, now, today
+from app.workflow import WorkflowError, audit, get_app_settings, local_date, now, today
 
 Source = tuple[sam.Getter, str, str]  # (getter, "live" or "demo", API key to scrub from what is saved)
 
@@ -57,7 +57,7 @@ def run_check(db: Session, vendor: Vendor, actor: User | None, source: Source | 
         _store_lookup(name, lk, at, kind, key) for name, lk in (("entity.json", found), ("exclusions.json", excluded))
     ]
     evidence += _store_pdf(get, found)
-    check = assess(found, excluded, at.date(), get_app_settings(db).sam_expiry_warn_days, query)
+    check = assess(found, excluded, local_date(at), get_app_settings(db).sam_expiry_warn_days, query)
     ok = not (found.error or excluded.error)
     row = _record(vendor, actor, check, ok, evidence, at, kind, key)
     _update_vendor(vendor, check, ok, _is_excluded(found, excluded), key)

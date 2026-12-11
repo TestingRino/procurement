@@ -126,3 +126,15 @@ def test_demo_data_refused_in_production(monkeypatch):
         cli, "get_settings", lambda: Settings(env="development").model_copy(update={"env": "production"})
     )
     assert cli.main(["demo-data"]) == 2
+
+
+def test_REQ_015_staging_and_production_name_the_business_timezone(monkeypatch):
+    """Requirement REQ-015: outside development the deployment must say which timezone business dates are in;
+    development defaults to the organization's zone."""
+    monkeypatch.delenv("PT_TIMEZONE", raising=False)
+    with pytest.raises(ValueError, match="PT_TIMEZONE is required"):
+        Settings(env="staging", auth_mode="oidc", session_secret=GOOD_SECRET)
+    with pytest.raises(ValueError, match="not a timezone"):
+        Settings(env="staging", auth_mode="oidc", session_secret=GOOD_SECRET, timezone="Central")
+    assert Settings(env="staging", auth_mode="oidc", session_secret=GOOD_SECRET, timezone="America/Chicago")
+    assert Settings(env="development").timezone == "America/Chicago"

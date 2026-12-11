@@ -20,8 +20,9 @@
 - Daily re-check runs in the mail worker: a few vendors per pass, within the daily limit, stopping at the first failed lookup.
 - Integrated test of the three branches together (`feat/sam-register` 355868b, image built at cb659ca, same app code) on a throwaway compose stack started from empty volumes: run sheet step 8 commands as the app role, then five scenarios through the browser path (request lifecycle to closed; separation of duties; SAM.gov register and order gate; imports and upload limits; operations: app-role refusals, deep health, mail, worker check evidence, proxy after an app restart, `backup.sh`, `restore-drill.sh` with its defaults, `verify_deployment.py` staging 17 of 17). All pass on the final run. Demo data only; live SAM.gov, Entra, SMTP and a real log store and monitoring were not exercised.
 - The integrated test found nine defects, each fixed test first: the app role could not read the schema version (REQ-007); the restore drill's default file check (REQ-010); proxy 502 after an app restart (REQ-011); the verifier ignored `--cafile` for the certificate (REQ-012); the mailer's health check never loaded its settings (REQ-013); the database health check could pass during first-start initialization (REQ-014); worker SAM.gov evidence was not on the shared volume (REQ-026); a new UEI or CAGE kept the old result (REQ-023); demo vendors were missing from the fictional SAM.gov data (REQ-028). Four had been present since the import.
-- Suites on the final commits: SQLite 313 passed, 6 skipped; PostgreSQL 16.10 318 passed, 1 skipped; plus 2 failures from the import that occur only between 7 pm and midnight Eastern. Business dates are UTC dates (`today()` in `app/workflow.py`), so an evening entry gets tomorrow's date (a PO entered the evening of 30 September lands in the next fiscal year). The same 2 tests fail on `main`.
-- Open: the app and mailer containers need outbound HTTPS to `*.sam.gov` without TLS inspection (runbook step 6); `PT_SAM_API_HOST` and `PT_SAM_DEMO` are not yet in `deploy/.env.example`; the SAM.gov key's lifetime is unknown; which timezone business dates should use.
+- Suites on the final commits: SQLite 313 passed, 6 skipped; PostgreSQL 16.10 318 passed, 1 skipped; plus 2 tests from the import that failed between 7 pm and midnight Eastern, here and on `main`, because business dates were UTC dates (fixed below).
+- Business dates fixed (branch `fix/business-dates`, REQ-015): dates in `PT_TIMEZONE` (America/Chicago), not UTC, wherever the app takes today's date or turns a stored timestamp into a date (fiscal year, business days, need-by checks, SAM.gov expiry, exports). 318 passed, 6 skipped on SQLite with the machine clock in New York, UTC and Tokyo.
+- Open: the app and mailer containers need outbound HTTPS to `*.sam.gov` without TLS inspection (runbook step 6); `PT_SAM_API_HOST` and `PT_SAM_DEMO` are not yet in `deploy/.env.example`; the SAM.gov key's lifetime is unknown.
 
 ---
 
@@ -34,6 +35,16 @@
 ## Decisions
 
 One block per decision, newest first.
+
+### 2026-12-10 - Business dates in America/Chicago
+**Chose:** business dates are dates in `PT_TIMEZONE`, set to America/Chicago (the operator); required in staging and production so a deployment cannot fall back to UTC unnoticed. Timestamps stay UTC and are shown labelled UTC.
+**Rejected:** UTC dates (evening work got the next day's date and fiscal year); the server's local zone (containers run in UTC).
+**Why:** order, receipt and payment dates and fiscal years are records the office reads by its own calendar.
+
+### 2026-12-10 - The orderer may close the request
+**Chose:** the admin who placed an order may close the request (the operator).
+**Rejected:** barring the orderer from closing as well as receiving and paying (REQ-004).
+**Why:** a request closes only after someone else has received it and finance has paid it, and closing moves no money.
 
 ### 2026-12-10 - Split oversized modules as they are touched
 **Chose:** split `app/web/admin.py` and `app/purchasing.py` before adding features; small security fixes go in place; other oversized modules are split when work reaches them. File and function size are guidelines.

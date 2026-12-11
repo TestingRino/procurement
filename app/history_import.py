@@ -48,7 +48,7 @@ from app.models import (
     User,
     Vendor,
 )
-from app.workflow import audit
+from app.workflow import audit, today
 
 PLACEHOLDER_DOMAIN = "imported.invalid"
 
@@ -415,7 +415,7 @@ def apply_pr_log(
 
         total = parse_amount(get(r, "pr_total")) or Decimal("0")
         final = parse_amount(get(r, "final_amount"))
-        pr_date = parse_date(get(r, "pr_date")) or datetime.now(UTC).date()
+        pr_date = parse_date(get(r, "pr_date")) or today()
         received = parse_dates(get(r, "received"))
         status = _status_for(
             get(r, "received"), get(r, "po_number"), get(r, "final_amount"), close_completed, get(r, "notes")

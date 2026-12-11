@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import PurchaseRequest, Receipt, Vendor, VendorCheck, full_loading
+from app.workflow import local_date
 
 PR_LOG_HEADERS = [
     "PR NO.",
@@ -136,7 +137,7 @@ def _sheet(
 
 
 def _d(v: datetime | date | None) -> date | None:
-    return v.date() if isinstance(v, datetime) else v
+    return local_date(v) if isinstance(v, datetime) else v
 
 
 def build_workbook(db: Session) -> bytes:

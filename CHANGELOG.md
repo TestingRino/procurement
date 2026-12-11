@@ -24,6 +24,7 @@ All notable changes to this project are recorded here. Format: [Keep a Changelog
 - Migration 0009 adds the `vendor_checks` table (the app role can only read and add rows) and the SAM.gov columns on vendors and settings.
 
 ### Fixed
+- Business dates are dates in `PT_TIMEZONE` (America/Chicago), not UTC. Before, anything dated "today" between 6 pm and midnight Central got the next day's date, and a request created the evening of 30 June took the next fiscal year's PR number. `PT_TIMEZONE` is required in staging and production; `compose.yml`, `.smoke.yml` and CI set it.
 - Excel uploads are size-checked, unpacked-size-checked and picture-capped before parsing, and parsed off the event loop.
 - The app role can read the migration version, so the deep health check passes with the role split.
 - The restore drill's file check connects as the app role and runs as the user running the drill (it could not connect or read the files before).

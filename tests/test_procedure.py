@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import io
 import re
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -137,12 +137,12 @@ def test_rep_returns_inaccurate_pr(db, users):
 def test_vendor_vetting_documents_and_sam_expiry(db, users):
     req = approved(db, users)
     pu.accept(db, req, users["buyer"])
-    req.vendor_record = vendor(db, sam_expires_on=date.today() - timedelta(days=1))
+    req.vendor_record = vendor(db, sam_expires_on=wf.today() - timedelta(days=1))
     probs = " ".join(pu.order_problems(db, req))
     assert "'SAM entity report', 'SAM exclusions report', 'Size and socio form'" in probs
     assert "registration expired" in probs
     assert any("new vendor" in a for a in pu.order_advice(db, req)), "W-9 / Vendor profile suggested"
-    req.vendor_record.sam_expires_on = date.today() + timedelta(days=90)
+    req.vendor_record.sam_expires_on = wf.today() + timedelta(days=90)
     for c in ("SAM entity report", "SAM exclusions report", "Size and socio form"):
         attach(db, req, c)
     probs = " ".join(pu.order_problems(db, req))
@@ -179,10 +179,10 @@ def test_rfq_quotes_and_technical_lead_selection(db, users):
     pu.assign_rfq_number(db, req, users["buyer"])
     assert re.fullmatch(r"20\d\d-001", req.rfq_number)
     with pytest.raises(wf.WorkflowError, match="can't be due before"):
-        pu.update_rfq(db, req, users["buyer"], date.today(), date.today() - timedelta(days=1))
-    pu.update_rfq(db, req, users["buyer"], date.today() - timedelta(days=5), date.today())
-    a = pu.add_quote(db, req, users["buyer"], "Vendor A", D("7400.00"), date.today())
-    pu.add_quote(db, req, users["buyer"], "Vendor B", D("7600.00"), date.today())
+        pu.update_rfq(db, req, users["buyer"], wf.today(), wf.today() - timedelta(days=1))
+    pu.update_rfq(db, req, users["buyer"], wf.today() - timedelta(days=5), wf.today())
+    a = pu.add_quote(db, req, users["buyer"], "Vendor A", D("7400.00"), wf.today())
+    pu.add_quote(db, req, users["buyer"], "Vendor B", D("7600.00"), wf.today())
     assert pu.stage(db, req) == "Quotes in"
     with pytest.raises(wf.WorkflowError, match="Technical Lead"):
         pu.select_quote(db, req, users["buyer"], a.id, "", None)
@@ -222,11 +222,11 @@ def test_po_review_by_procurement_management_then_executed(db, users):
 
     ready_to_order(db, req)
     wf.set_status(db, req, users["buyer"], RequestStatus.ORDERED, "")
-    assert req.po_sent_on == date.today()
-    pu.record_receipt(db, req, users["requestor"], {li.id: li.quantity for li in req.lines}, date.today())
+    assert req.po_sent_on == wf.today()
+    pu.record_receipt(db, req, users["requestor"], {li.id: li.quantity for li in req.lines}, wf.today())
     assert "fully executed" in " ".join(pu.closeout_problems(db, req))
     attach(db, req, "Executed PO")
-    pu.record_po_executed(db, req, users["buyer"], date.today())
+    pu.record_po_executed(db, req, users["buyer"], wf.today())
     assert "fully executed" not in " ".join(pu.closeout_problems(db, req))
 
 
@@ -248,7 +248,7 @@ def test_receipt_goes_to_mailbox(db, users):
     ready_to_order(db, req)
     req.order_method = "Online"
     wf.set_status(db, req, users["buyer"], RequestStatus.ORDERED, "")
-    pu.record_receipt(db, req, users["requestor"], {li.id: li.quantity for li in req.lines}, date.today())
+    pu.record_receipt(db, req, users["requestor"], {li.id: li.quantity for li in req.lines}, wf.today())
     assert any(s.startswith("Received:") for s in mail_to(db, "pr@example.com"))
 
 

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import timedelta
 
 from sqlalchemy import select
 
+from app import workflow as wf
 from app.models import Account, CostType, Location, Project, PurchaseCategory, PurchaseRequest, RequestStatus
 from tests.conftest import login
 
@@ -31,7 +32,7 @@ def form_data(db, csrf, **over):
         "shipping": "",
         "sales_tax": "",
         "action": "submit",
-        "need_by_date": (date.today() + timedelta(days=30)).isoformat(),
+        "need_by_date": (wf.today() + timedelta(days=30)).isoformat(),
         "category_id": db.scalar(select(PurchaseCategory).where(PurchaseCategory.name == "Equipment (non-IT)")).id,
         "competition_type": "competed",
         "quotes_received": "3",

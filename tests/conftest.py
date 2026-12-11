@@ -10,6 +10,13 @@ os.environ.setdefault("PT_ENV", "test")
 os.environ.setdefault("PT_AUTH_MODE", "dev")
 
 
+@pytest.fixture(autouse=True)
+def _business_timezone(monkeypatch) -> None:
+    """Every deployment names the zone business dates are in (REQ-015: compose, .smoke.yml, CI), so the
+    staging and production settings these tests build do too. The tests of that requirement remove it."""
+    monkeypatch.setenv("PT_TIMEZONE", "America/Chicago")
+
+
 @pytest.fixture()
 def db(tmp_path, monkeypatch) -> Iterator:
     monkeypatch.setenv("PT_UPLOAD_DIR", str(tmp_path / "uploads"))

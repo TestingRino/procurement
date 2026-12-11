@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app import workflow as wf
+from app.config import get_settings
 from app.models import (
     Account,
     ApprovalGroup,
@@ -34,7 +35,7 @@ def make_request(db, requestor, cost_type=CostType.DIRECT, amount="100.00", proj
         account=acct,
         project=(project or db.scalar(select(Project))) if cost_type == CostType.DIRECT else None,
         location=db.scalar(select(Location).where(Location.is_remote.is_(False))),
-        need_by_date=date.today() + timedelta(days=30),
+        need_by_date=wf.today() + timedelta(days=30),
         category=db.scalar(select(PurchaseCategory).where(PurchaseCategory.name == category)),
         competition_type=CompetitionType.COMPETED,
         quotes_received=2,
@@ -221,7 +222,7 @@ def test_validation_blocks_incomplete_submit(db, users):
     [((2026, 7, 2), 7, 2027), ((2026, 6, 30), 7, 2026), ((2026, 10, 1), 10, 2027), ((2026, 3, 1), 1, 2026)],
 )
 def test_fiscal_year(when, start, fy):
-    assert wf.fiscal_year(datetime(*when, tzinfo=UTC), start) == fy
+    assert wf.fiscal_year(date(*when), start) == fy  # business dates; the evening boundary is REQ-015
 
 
 def test_pr_numbers_are_sequential_per_fiscal_year(db):
@@ -278,3 +279,19 @@ def test_REQ_001_duplicate_skip_is_backed_by_a_real_approval(db, users):
     first, second = req.current_steps[0], req.current_steps[1]
     assert second.state == StepState.SKIPPED
     assert first.user == users["projlead"] and not req.is_party(first.user)
+
+
+def test_REQ_015_business_dates_are_dates_in_the_business_timezone(monkeypatch):
+    """Requirement REQ-015: a business date is the date in PT_TIMEZONE, not the UTC date, so work recorded in
+    the evening is dated that day and falls in the right fiscal year. Stored timestamps stay UTC; SQLite returns
+    them without a zone, which still means UTC."""
+    monkeypatch.setenv("PT_TIMEZONE", "America/Chicago")
+    get_settings.cache_clear()
+    evening = datetime(2026, 12, 11, 3, 30, tzinfo=UTC)  # 9:30 pm on Thursday 10 December in Chicago
+    monkeypatch.setattr(wf, "now", lambda: evening)
+    assert wf.today() == date(2026, 12, 10)
+    assert wf.local_date(datetime(2026, 12, 11, 3, 30)) == date(2026, 12, 10)  # as SQLite returns it
+    june_30_evening = datetime(2026, 7, 1, 2, 0, tzinfo=UTC)  # 9 pm on 30 June in Chicago
+    assert wf.fiscal_year(june_30_evening, 7) == 2026
+    friday_evening = datetime(2026, 12, 12, 3, 0, tzinfo=UTC)  # 9 pm on Friday 11 December in Chicago
+    assert wf.business_days_between(evening, friday_evening) == 1

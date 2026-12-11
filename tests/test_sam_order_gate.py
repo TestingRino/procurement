@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import select
@@ -33,7 +33,7 @@ def order(db, req, users, reason="", override=False):
         {"sam_result": "Flag", "sam_reasons": "1 active exclusion record(s)"},
         {"sam_result": "Review", "sam_reasons": "Registration expires in 12 days"},
         {"sam_excluded": True},
-        {"sam_expires_on": date.today() - timedelta(days=1)},
+        {"sam_expires_on": wf.today() - timedelta(days=1)},
     ],
 )
 def test_REQ_024_sam_results_block_ordering_without_override(db, users, fields):

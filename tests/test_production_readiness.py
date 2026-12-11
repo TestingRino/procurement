@@ -242,3 +242,11 @@ def test_REQ_014_database_is_healthy_only_once_it_takes_network_connections():
     db = compose_services()["db"]
     check = db[db.index("healthcheck:") : db.index("interval:")]
     assert re.search(r"pg_isready -h 127\.0\.0\.1 ", check)
+
+
+def test_REQ_015_every_deployment_names_the_business_timezone():
+    """Requirement REQ-015: on-prem (overridable from deploy/.env), Cloud Run staging and the CI staging start."""
+    compose = (ROOT / "deploy" / "compose.yml").read_text()
+    assert re.search(r"^\s+PT_TIMEZONE: \$\{PT_TIMEZONE:-America/Chicago\}$", compose, re.M)
+    assert re.search(r"^\s+PT_TIMEZONE: America/Chicago\b", (ROOT / ".smoke.yml").read_text(), re.M)
+    assert "-e PT_TIMEZONE=America/Chicago" in (ROOT / ".github" / "workflows" / "ci.yml").read_text()

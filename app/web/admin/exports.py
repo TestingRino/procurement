@@ -106,7 +106,7 @@ def export(user: User = Depends(admin_user), db: Session = Depends(get_db)):  # 
                 _csv_safe(x)
                 for x in [
                     r.pr_number,
-                    r.submitted_at.date().isoformat() if r.submitted_at else "",
+                    wf.local_date(r.submitted_at).isoformat() if r.submitted_at else "",
                     r.requestor.display_name,
                     r.total,
                     r.po_number,

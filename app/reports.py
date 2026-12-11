@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from statistics import median
 from typing import Any
@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ApprovalStep, PurchaseRequest, RequestStatus, StepState, list_loading
-from app.workflow import fiscal_year, get_app_settings
+from app.workflow import fiscal_year, get_app_settings, today
 
 COMMITTED = {RequestStatus.APPROVED, RequestStatus.ORDERED, RequestStatus.RECEIVED, RequestStatus.CLOSED}
 ORDERED_PLUS = {RequestStatus.ORDERED, RequestStatus.RECEIVED, RequestStatus.CLOSED}
@@ -113,7 +113,7 @@ def build(db: Session, year: int | None) -> dict[str, Any]:
         r
         for r in reqs
         if r.need_by_date
-        and r.need_by_date < date.today()
+        and r.need_by_date < today()
         and (r.resume_status or r.status) in {RequestStatus.IN_APPROVAL, RequestStatus.APPROVED, RequestStatus.ORDERED}
     ]
 

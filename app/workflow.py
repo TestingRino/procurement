@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -62,8 +63,17 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
+def local_date(when: datetime) -> date:
+    """The business date of a timestamp: its date in PT_TIMEZONE. Timestamps are stored in UTC; SQLite returns
+    them without a zone, which still means UTC."""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when.astimezone(ZoneInfo(get_settings().timezone)).date()
+
+
 def today() -> date:
-    return now().date()
+    """Today's business date (REQ-015), not the UTC date: work recorded in the evening is dated that day."""
+    return local_date(now())
 
 
 # --------------------------------------------------------------------------- helpers
@@ -170,8 +180,10 @@ def money(v: Decimal) -> str:
 # --------------------------------------------------------------------------- PR numbers
 
 
-def fiscal_year(when: datetime, start_month: int) -> int:
+def fiscal_year(when: datetime | date, start_month: int) -> int:
     """FY named for the calendar year it ends in. Start month 7: July 2026 -> FY 2027."""
+    if isinstance(when, datetime):
+        when = local_date(when)
     if start_month == 1:
         return when.year
     return when.year + 1 if when.month >= start_month else when.year
@@ -912,8 +924,8 @@ def restart_approvals(db: Session, req: PurchaseRequest, admin: User, reason: st
 
 def business_days_between(start: datetime, end: datetime) -> int:
     """Weekdays after start's date up to and including end's date (holidays not excluded)."""
-    d, n = start.date(), 0
-    while d < end.date():
+    d, end_date, n = local_date(start), local_date(end), 0
+    while d < end_date:
         d += timedelta(days=1)
         if d.weekday() < 5:
             n += 1

@@ -8,6 +8,8 @@ name: procurement
 x-app-env: &app-env
   PT_ENV: production
   PT_AUTH_MODE: oidc
+  # The zone business dates are in; set PT_TIMEZONE in deploy/.env to change it.
+  PT_TIMEZONE: ${PT_TIMEZONE:-America/Chicago}
 
 services:
   db:

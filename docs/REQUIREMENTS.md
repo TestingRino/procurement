@@ -21,6 +21,7 @@ ID ranges are reserved per piece of work so branches can add rows without collid
 | REQ-012 | The deployment verifier's certificate check trusts the internal CA given with `--cafile`, like its other requests (`scripts/verify_deployment.py`). | `test_REQ_012_*` in `tests/test_verify_deployment.py` |
 | REQ-013 | The mailer's Docker health check loads the same secrets file and app-role database URL as the mailer, so it reports the mailer's real state (`deploy/compose.yml`). | `test_REQ_013_*` in `tests/test_production_readiness.py` |
 | REQ-014 | The database reports healthy only once it accepts network connections, so `migrate` never starts against the temporary server the first-start init scripts run on (`deploy/compose.yml`). | `test_REQ_014_*` in `tests/test_production_readiness.py` |
+| REQ-015 | Business dates (order, receipt and payment dates, need-by checks, SAM.gov expiry, fiscal years, business days) are dates in `PT_TIMEZONE`, not UTC; timestamps stay UTC. Staging and production refuse to start without a valid zone; on-prem, Cloud Run staging and CI set `America/Chicago` (`app/workflow.py`, `app/config.py`). | `test_REQ_015_*` in `tests/test_workflow.py`, `tests/test_staging.py`, `tests/test_production_readiness.py` |
 
 ## SAM.gov vendor register (REQ-020 to REQ-039)
 
