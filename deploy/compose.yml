@@ -24,10 +24,13 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./db-init:/docker-entrypoint-initdb.d:ro
     networks: [backend]
+    # Over TCP: on first start the init scripts run on a temporary server that listens only on the local
+    # socket, and `migrate` must not start against it. The start period covers a slow first initialization.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pt_admin -d procurement"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pt_admin -d procurement"]
       interval: 10s
       retries: 10
+      start_period: 120s
 
   # One-shot: applies pending migrations as the owner role. Only this service holds the owner password,
   # so the app cannot DISABLE TRIGGER on the audit history.
