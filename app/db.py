@@ -19,15 +19,18 @@ _engine: Engine | None = None
 _SessionLocal: sessionmaker[Session] | None = None
 
 
-def _sqlite_foreign_keys_on(dbapi_conn, _rec) -> None:  # type: ignore[no-untyped-def]
+def _sqlite_pragmas(dbapi_conn, _rec) -> None:  # type: ignore[no-untyped-def]
     # SQLite ignores foreign keys unless asked; PostgreSQL always enforces them.
     dbapi_conn.execute("PRAGMA foreign_keys=ON")
+    # WAL: pages keep reading while the mail sender or another worker writes (rollback-journal mode
+    # made them fail with "database is locked" while the demo's queued email went out).
+    dbapi_conn.execute("PRAGMA journal_mode=WAL")
 
 
 def _make_engine(url: str) -> Engine:
     if url.startswith("sqlite"):
         engine = create_engine(url, connect_args={"check_same_thread": False})
-        event.listen(engine, "connect", _sqlite_foreign_keys_on)
+        event.listen(engine, "connect", _sqlite_pragmas)
         return engine
     return create_engine(url, pool_pre_ping=True)
 

@@ -10,6 +10,10 @@
 - On-prem production can sign in without Entra (operator): `PT_REQUIRE_ENTRA=false` in `deploy/.env`, with `PT_LOCAL_AUTH=true` and the local admin settings, and no Entra settings: local accounts or Entra, never both (REQ-040, REQ-041). Updated the preflight, run sheet step 6, `env.example`, the app secrets example, the staging runbook's comparison, the production checklist, decision 4 in `docs/DECISIONS.md`, and the sign-in page text. The staging and production checks in `app/config.py` moved into helpers, which brings `_guards` under the complexity cap. 327 passed, 6 skipped on SQLite.
 - End to end on the compose stack in production mode, no Entra settings: without the switch the stack refuses to start and says why; with it, the app and mailer start with the warning, and after run sheet step 8 the local admin signs in through the proxy (wrong password refused, no Microsoft button, no dev login, deep health 200). The deployment verifier's production profile passed 13 of 14; the one failure was the test certificate's 7-day life.
 - Found on the way: on-prem, `compose.yml` starts the app without the image's entrypoint, so nothing created the first local admin. Step 8's command now runs `bootstrap-local-admin` (it skips itself when local accounts are off).
+- Demo kit (operator: the whole system must be demonstrable with no on-prem setup or credentials): `docs/demo/` holds a walkthrough by person (five acts), `env.example` used as is by `docker run --env-file`, and fictional samples (PR Log CSV, Excel PR form, a stand-in vendor PDF). Driven end to end over HTTP against the built image: every act passed, and the post-pilot rule refused the excluded vendor even with a reason.
+- Found on the way, each fixed test first: SQLite in rollback-journal mode failed pages with "database is locked" for the first ~20 s while the mail sender sent the demo's ~80 queued emails beside two web workers (now WAL, REQ-051); the sample PR Log reused a demo history number (D52-26), so the import skipped it (renumbered; the test now imports on top of the demo data); three walkthrough steps were wrong against the screens (approver pick at submit, vendor size before ordering, labels) and were corrected.
+- `PT_PILOT_ORDER_OVERRIDE` (operator D31, REQ-029): on unless set, today's behaviour; false at pilot exit makes an excluded or expired vendor a hard block, and Flag and Review keep the reasoned override. The request page says which can be overridden.
+- `deploy/env.example` lists every setting (REQ-052 checks it against the code). `docs/PRODUCTION-CHECKLIST.md` gained § Pilot exit: sign-in without Entra and the order override, each with its switch and evidence.
 
 ---
 
@@ -43,6 +47,11 @@
 ## Decisions
 
 One block per decision, newest first.
+
+### 2026-12-14 - Pilot order override is a setting
+**Chose:** `PT_PILOT_ORDER_OVERRIDE` in the server's `deploy/.env`, on unless set (the operator, D31). Off: a vendor marked excluded or with an expired registration can't be ordered from; Flag and Review keep the reasoned override.
+**Rejected:** a code change at pilot exit (a release just to close the pilot); turning the whole override off (Flag and Review prompt a person and still need a way forward).
+**Why:** demo first (operator, 2026-12-14): concessions close with a switch, tracked in `docs/PRODUCTION-CHECKLIST.md` § Pilot exit.
 
 ### 2026-12-14 - On-prem production may sign in without Entra
 **Chose:** `PT_REQUIRE_ENTRA=false` in the server's `deploy/.env` lets production use local accounts (the operator, "for now"), so only the server's administrator can turn it on. Off by default; every other production rule stays.

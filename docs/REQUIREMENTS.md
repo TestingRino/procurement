@@ -36,6 +36,7 @@ ID ranges are reserved per piece of work so branches can add rows without collid
 | REQ-026 | The mail worker re-checks due vendors (never checked, or last checked at least the re-check age ago) within the daily check limit, counting manual checks, and stops at the first failed lookup; on-prem, the mailer container shares the uploads volume so the evidence it saves is where the app reads it (`deploy/compose.yml`). `sam-check --vendor ID \| --due` runs checks from the command line | `tests/test_sam_register.py` |
 | REQ-027 | The logs export has a Vendor register sheet. The file check (`verify-files`) covers check evidence | `tests/test_sam_pages.py` |
 | REQ-028 | Checks run against SAM.gov with `PT_SAM_API_KEY`, or against fictional data with `PT_SAM_DEMO` (refused in production). With neither, a check says why it cannot run and the vendor page says checks are off. The example vendors from `demo-data` are in the fictional records | `tests/test_sam_register.py`, `tests/test_sam_pages.py` |
+| REQ-029 | `PT_PILOT_ORDER_OVERRIDE` (on unless set) decides whether REQ-024's override also covers a vendor marked excluded or with an expired registration. Set false at pilot exit: those always block ordering, with or without a reason, and Flag and Review keep the override; the request page says which can be overridden. | `test_REQ_029_*` in `tests/test_sam_order_gate.py` |
 
 ## On-prem sign-in without Entra (REQ-040 to REQ-049)
 
@@ -43,3 +44,11 @@ ID ranges are reserved per piece of work so branches can add rows without collid
 |---|---|---|
 | REQ-040 | Production signs in with Entra only, unless the server's settings (`deploy/.env`) say `PT_REQUIRE_ENTRA=false` (operator, 2026-12-14). Then it signs in with local accounts only: it needs `PT_LOCAL_AUTH=true`, refuses to start if the Entra settings are also set (never both, or an admin could give an Entra user's account a local password and sign in as them without Entra's multi-factor sign-in), and logs a warning at every start. Nothing in the app changes the setting, and it relaxes no other production rule. | `test_REQ_040_*` in `tests/test_local_auth.py` |
 | REQ-041 | `deploy/preflight.sh` applies the same rule: with `PT_REQUIRE_ENTRA=false` it checks `PT_LOCAL_AUTH`, `PT_LOCAL_ADMIN_EMAIL` and the `PT_LOCAL_ADMIN_PASSWORD` secret instead of the Entra settings, fails if `PT_OIDC_CLIENT_ID` is filled in, and warns; otherwise it requires the Entra settings as before. | `test_REQ_041_*` in `tests/test_production_readiness.py` |
+
+## Demo kit (REQ-050 to REQ-059)
+
+| ID | Requirement | Tests |
+|---|---|---|
+| REQ-050 | `docs/demo/env.example` runs the whole demo with `docker run --env-file`, unchanged: development rules, example people and requests, fictional SAM.gov data, email to the log, the mail sender in the container, no secrets. The sample files in `docs/demo/samples/` import as `docs/demo/README.md` describes, on top of the demo data. | `test_REQ_050_*` in `tests/test_demo_kit.py` |
+| REQ-051 | On SQLite (development, the demo, staging) pages keep reading while another process writes: the database runs in WAL mode (`app/db.py`). | `test_REQ_051_*` in `tests/test_demo_kit.py` |
+| REQ-052 | `deploy/env.example` and `deploy/app_secrets.example.sh` together list every `PT_` setting except the four `compose.yml` and the image set. | `test_REQ_052_*` in `tests/test_demo_kit.py` |

@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     sam_api_key: str = Field(default="", repr=False)
     sam_api_host: str = "api.sam.gov"  # api-alpha.sam.gov is SAM.gov's test system (needs an alpha key)
     sam_demo: bool = False  # answer from fictional data instead of SAM.gov (demos and staging only)
+    # Pilot: a vendor marked excluded or with an expired registration can still be ordered from, with a
+    # reason (audited). Set false at pilot exit to make those hard blocks again; Flag and Review keep the override.
+    pilot_order_override: bool = True
 
     # The zone business dates are in (order, receipt and payment dates, fiscal years). Timestamps stay UTC.
     # Required in staging and production; development uses the organization's zone.

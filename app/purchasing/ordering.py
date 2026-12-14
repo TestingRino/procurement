@@ -8,6 +8,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.fmt import qty as fmt_qty
 from app.models import (
     NEEDS_JUSTIFICATION,
@@ -69,12 +70,22 @@ def order_problems(db: Session, req: PurchaseRequest) -> list[str]:
 
 def order_blockers(db: Session, req: PurchaseRequest) -> tuple[list[str], list[str]]:
     """(problems that always block ordering, SAM.gov results that block unless overridden with a reason)."""
-    return _hard_problems(db, req), sam_problems(req)
+    marks = [] if get_settings().pilot_order_override else _sam_marks(req)
+    return _hard_problems(db, req) + marks, sam_problems(req)
 
 
 def sam_problems(req: PurchaseRequest) -> list[str]:
-    """The chosen vendor's SAM.gov results that need an override to order. During the pilot every Flag
-    and Review can be overridden with a reason (docs/WORKFLOW.md); the override is audited."""
+    """The chosen vendor's SAM.gov results that need an override to order; the override is audited. During
+    the pilot (PT_PILOT_ORDER_OVERRIDE, on by default) that includes a vendor marked excluded or with an
+    expired registration; with it off, those always block and only Flag and Review can be overridden."""
+    marks = _sam_marks(req) if get_settings().pilot_order_override else []
+    v = req.vendor_record
+    if v is not None and v.sam_result in ("Flag", "Review"):
+        marks.append(f"SAM.gov check of {v.name}: {v.sam_result}. " + "; ".join(v.sam_reasons.splitlines()) + ".")
+    return marks
+
+
+def _sam_marks(req: PurchaseRequest) -> list[str]:
     v = req.vendor_record
     if v is None:
         return []
@@ -83,8 +94,6 @@ def sam_problems(req: PurchaseRequest) -> list[str]:
         out.append(f"Vendor {v.name} is marked as EXCLUDED in SAM.gov. Do not order from them.")
     if v.sam_expires_on is not None and v.sam_expires_on < today():
         out.append(f"{v.name}'s SAM registration expired on {v.sam_expires_on}. They must renew before you can order.")
-    if v.sam_result in ("Flag", "Review"):
-        out.append(f"SAM.gov check of {v.name}: {v.sam_result}. " + "; ".join(v.sam_reasons.splitlines()) + ".")
     return out
 
 

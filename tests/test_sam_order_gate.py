@@ -69,6 +69,45 @@ def test_REQ_024_clear_vendor_orders_without_override(db, users):
     assert req.status == RequestStatus.ORDERED
 
 
+@pytest.fixture()
+def pilot_override_off(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setenv("PT_PILOT_ORDER_OVERRIDE", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("fields", [{"sam_excluded": True}, {"sam_expires_on": wf.today() - timedelta(days=1)}])
+def test_REQ_029_without_the_pilot_override_excluded_or_expired_vendors_block_ordering(
+    db, users, fields, pilot_override_off
+):
+    """Requirement REQ-029: PT_PILOT_ORDER_OVERRIDE=false (pilot exit) restores the hard block for a vendor
+    marked excluded or with an expired registration; no reason gets past it."""
+    req = approved_with(db, users, **fields)
+    assert pu.sam_problems(req) == [] and pu.order_blockers(db, req)[0]
+    with pytest.raises(wf.WorkflowError, match="Before ordering"):
+        order(db, req, users, reason="needed", override=True)
+    assert req.status == RequestStatus.APPROVED
+
+
+def test_REQ_029_flag_and_review_results_keep_the_override_after_the_pilot(db, users, pilot_override_off):
+    req = approved_with(db, users, sam_result="Review", sam_reasons="No FAR/DFARS reps and certs on file")
+    with pytest.raises(wf.WorkflowError, match=r"order despite the SAM\.gov results"):
+        order(db, req, users, reason="needed")
+    order(db, req, users, reason="Reps and certs requested from the vendor", override=True)
+    assert req.status == RequestStatus.ORDERED
+
+
+def test_REQ_029_request_page_says_an_exclusion_cannot_be_overridden(client, db, users, pilot_override_off):
+    req = approved_with(db, users, sam_excluded=True, sam_result="Flag", sam_reasons="1 active exclusion record(s)")
+    db.commit()
+    login(client, users["buyer"])
+    page = client.get(f"/requests/{req.id}").text
+    assert "an exclusion or an expired registration can't" in page and "during the pilot" not in page.lower()
+
+
 def test_REQ_024_request_page_offers_the_override(client, db, users):
     req = approved_with(db, users, sam_result="Review", sam_reasons="No FAR/DFARS reps and certs on file")
     db.commit()

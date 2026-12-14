@@ -68,5 +68,5 @@ $P -m uvicorn app.main:app --reload               # dev login, SQLite
 
 ## Common patterns
 
-- **SAM.gov checks report, people decide.** A Clear, Review or Flag result prompts a person. During the pilot every result can be overridden with a recorded reason (`PROJECT_LOG.md` § Decisions, 2026-12-10). Tests use the demo data (`PT_SAM_DEMO` or `app.sam.demo.getter`) and never call SAM.gov; the API key is scrubbed from everything saved.
+- **SAM.gov checks report, people decide.** A Clear, Review or Flag result prompts a person. Flag and Review can be overridden with a recorded reason; during the pilot (`PT_PILOT_ORDER_OVERRIDE`, on unless set) so can an exclusion or expired registration (`PROJECT_LOG.md` § Decisions, 2026-12-10 and 2026-12-14). Tests use the demo data (`PT_SAM_DEMO` or `app.sam.demo.getter`) and never call SAM.gov; the API key is scrubbed from everything saved.
 - **No corporate names, emails or real contract numbers in tracked files.** The repo is published. Use `example.com` and obviously fictional identifiers.

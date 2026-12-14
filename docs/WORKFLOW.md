@@ -138,13 +138,14 @@ A request can't be marked **Ordered** until the order checklist is complete:
 - The vendor is chosen from the vendor list, is active, was checked in SAM.gov within 30 days,
   has a SAM registration expiration date and a business size, and the three vetting documents
   are attached.
-- **SAM.gov results (pilot override).** The vendor is not marked excluded, its registration has
-  not expired, and its latest SAM.gov result is not Flag or Review. During the pilot, a buyer
-  can still order: in "Move to: Ordered", tick **order despite the SAM.gov results** and give
-  a reason. The override and its reason go in the request's history. No other check can be
-  overridden. If the pilot is accepted, the override will be removed. An exclusion has legal
-  consequences (FAR 9.405 and clause 52.209-6): settle it with the contracts lead before using
-  the override.
+- **SAM.gov results (override with a reason).** The vendor is not marked excluded, its
+  registration has not expired, and its latest SAM.gov result is not Flag or Review. A buyer can
+  still order despite a Flag or Review: in "Move to: Ordered", tick **order despite the SAM.gov
+  results** and give a reason. The override and its reason go in the request's history. During
+  the pilot the same override also covers a vendor marked excluded or with an expired
+  registration; when the pilot ends (`PT_PILOT_ORDER_OVERRIDE=false`), those can't be ordered
+  from at all. No other check can be overridden. An exclusion has legal consequences (FAR 9.405
+  and clause 52.209-6): settle it with the contracts lead before using the override.
 - If an RFQ is needed: RFQ number, date sent, RFQ attached, quotes recorded, selected quote and
   the Technical Lead who confirmed it.
 - If a PO is needed: PO number and the draft PO approved by Procurement Management. Otherwise the

@@ -13,9 +13,15 @@ All notable changes to this project are recorded here. Format: [Keep a Changelog
 - `PT_SAM_API_KEY`, `PT_SAM_API_HOST` and `PT_SAM_DEMO` settings. The fictional SAM.gov records include the `demo-data` vendors.
 - `docs/REQUIREMENTS.md`: requirements from 2026-12-10 onward, with their tests.
 - `PT_REQUIRE_ENTRA=false` in the server's `deploy/.env` lets on-prem production sign in with local accounts instead of Entra (never both) until the Entra app registration exists (run sheet step 6, "Signing in without Entra"). Off by default; the preflight checks the local admin settings instead of Entra's. The sign-in and Users pages no longer call local accounts "for testing".
+- `docs/demo/`: a walkthrough of the whole workflow from one `docker run`, its settings file (`docs/demo/env.example`, no secrets) and fictional sample files to import. Linked from the README.
+- `PT_PILOT_ORDER_OVERRIDE` (on unless set): set false at pilot exit so a vendor marked excluded or with an expired registration can't be ordered from; Flag and Review keep the override with a reason.
+- `docs/PRODUCTION-CHECKLIST.md` § Pilot exit: what the pilot relaxes and the setting that ends each.
 
 ### Changed
 - `deploy/.env.example` is now `deploy/env.example`, so it shows in a directory listing. It also lists `PT_TIMEZONE`, `PT_SAM_API_HOST` and `PT_SAM_DEMO`. Copy it to `deploy/.env` as before.
+- `deploy/env.example` now lists every setting, the optional ones commented out with their defaults.
+- SQLite (development, the demo, staging) runs in WAL mode, so pages no longer fail with "database is locked" while the mail sender writes.
+- The order override's wording no longer says "pilot" where it also applies after the pilot (Flag and Review).
 - An approval step whose approver is the requestor waits for an admin to assign someone else; it is no longer skipped.
 - Admins cannot give themselves approval authority (delegation, a higher limit, groups, routing rules, threshold and review groups, project leads), nor give it to an account whose password they set.
 - The admin who places an order cannot also record its receipt for the requestor or mark its invoice paid.

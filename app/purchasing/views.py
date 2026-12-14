@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models import (
     NEW_VENDOR_CATEGORIES,
     PO_CATEGORY,
@@ -22,7 +23,7 @@ from app.workflow import (
 )
 
 
-def checklist(db: Session, req: PurchaseRequest) -> dict[str, list[str]]:
+def checklist(db: Session, req: PurchaseRequest) -> dict[str, list[str] | bool]:
     """For the detail page: what's still needed to order, and to close."""
     status = effective_status(req)
     return {
@@ -30,6 +31,7 @@ def checklist(db: Session, req: PurchaseRequest) -> dict[str, list[str]]:
         "close": closeout_problems(db, req) if status in AFTER_ORDER else [],
         "advice": order_advice(db, req) if status == RequestStatus.APPROVED else [],
         "sam": sam_problems(req) if status == RequestStatus.APPROVED else [],
+        "sam_pilot": get_settings().pilot_order_override,
     }
 
 
