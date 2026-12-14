@@ -59,7 +59,8 @@ Work top to bottom. Tick a box only when its **Evidence** exists. Nothing here i
 - [ ] **2.2 DNS name and TLS certificate** from the internal CA (full chain in the certificate file). Inbound 443 from the
   corporate network only; outbound only to the mail relay and Entra, plus `*.sam.gov` over HTTPS without TLS inspection if SAM.gov checks are automatic (2.5). *Evidence:* `deploy/preflight.sh` passes its certificate and DNS checks.
 - [ ] **2.3 Entra ID (GCC High) app registration** with the roles `Procurement.Admin` and `Finance.Admin`, redirect URL
-  `https://<name>/auth/callback`, a client secret **with its expiry date in the team calendar**, and users or groups assigned.
+  `https://<name>/auth/callback`, a client secret **with its expiry date in the team calendar**, and users or groups assigned. Until it
+  exists: `PT_REQUIRE_ENTRA=false` with local accounts (on-prem run sheet step 6), recorded as an accepted risk.
   *Evidence:* a test sign-in by an admin and by an ordinary user; Admin pages work for the first, return 403 for the second.
 - [ ] **2.4 Mail:** a connector or relay that lets this server send as `Stellar-Notifications@stephensonstellar.org`; the shared
   mailbox `pr@stephensonstellar.org` exists. Decide where replies go. *Evidence:* a real test message arrives, with correct SPF/DKIM results.

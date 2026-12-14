@@ -40,8 +40,11 @@ class Settings(BaseSettings):
     oidc_authority: str = ""  # e.g. https://login.microsoftonline.us/<tenant-id>/v2.0
     oidc_client_id: str = ""
     oidc_client_secret: str = Field(default="", repr=False)
-    # Local email + password accounts, for testing (development/staging only; refused in
-    # production). Can be on together with Entra sign-in. The first admin comes from
+    # Production signs in with Entra only. PT_REQUIRE_ENTRA=false, set in the server's deploy/.env by its
+    # administrator (nothing in the app can change it), lets production use local accounts instead (never both).
+    require_entra: bool = True
+    # Local email + password accounts: development and staging, or production with PT_REQUIRE_ENTRA=false.
+    # Can be on together with Entra sign-in. The first admin comes from
     # PT_LOCAL_ADMIN_EMAIL + the secret PT_LOCAL_ADMIN_PASSWORD at container start.
     local_auth: bool = False
     local_admin_email: str = ""
@@ -117,51 +120,83 @@ class Settings(BaseSettings):
             self.auth_mode = "oidc" if self.env in ("staging", "production") else "dev"
         # Fail loudly at startup rather than run insecurely.
         if self.env == "staging":
-            problems = []
-            if self.auth_mode != "oidc":
-                problems.append("PT_AUTH_MODE must be 'oidc' in staging (dev login is unauthenticated)")
-            if len(self.session_secret) < 32:
-                problems.append(
-                    "PT_SESSION_SECRET must be at least 32 characters (the container entrypoint "
-                    "generates one when it is unset)"
-                )
-            if problems:
-                raise ValueError("Refusing to start: " + "; ".join(problems))
-            if not self.oidc_configured and not self.local_auth:
-                log.warning(
-                    "No sign-in method is configured: set PT_LOCAL_AUTH=true (with PT_LOCAL_ADMIN_EMAIL and "
-                    "PT_LOCAL_ADMIN_PASSWORD) and/or the Entra settings (PT_OIDC_AUTHORITY, PT_OIDC_CLIENT_ID, "
-                    "PT_OIDC_CLIENT_SECRET). The app runs, but nobody can sign in."
-                )
-            elif not self.oidc_configured:
-                log.info("Entra sign-in is not configured; local accounts only.")
-            if not self.base_url.startswith("https://"):
-                log.warning(
-                    "PT_BASE_URL is not set to this deployment's https:// URL; sign-in redirects and "
-                    "links in emails will be wrong until it is."
-                )
+            self._check_staging()
         if self.env == "production":
-            problems = []
-            if self.auth_mode != "oidc":
-                problems.append("PT_AUTH_MODE must be 'oidc' in production (dev login is unauthenticated)")
-            if self.local_auth:
-                problems.append("PT_LOCAL_AUTH is for testing; production signs in with Entra ID only")
-            if len(self.session_secret) < 32:
-                problems.append("PT_SESSION_SECRET must be at least 32 characters")
-            if not self.base_url.startswith("https://"):
-                problems.append("PT_BASE_URL must be https:// in production")
-            if self.database_url.startswith("sqlite"):
-                problems.append("PT_DATABASE_URL must point at PostgreSQL in production")
-            if self.sam_demo:
-                problems.append("PT_SAM_DEMO answers vendor checks from fictional data; production checks SAM.gov")
-            if not (self.oidc_authority and self.oidc_client_id and self.oidc_client_secret):
-                problems.append("PT_OIDC_AUTHORITY, PT_OIDC_CLIENT_ID and PT_OIDC_CLIENT_SECRET are required")
+            problems = self._production_problems() + self._production_sign_in_problems()
             if problems:
                 raise ValueError("Refusing to start: " + "; ".join(problems))
+            if not self.require_entra:
+                log.warning(
+                    "Entra sign-in is not required (PT_REQUIRE_ENTRA=false): production signs in with local "
+                    "accounts only, which have no multi-factor sign-in, and the admin knows each temporary "
+                    "password until its owner changes it."
+                )
         if not self.session_secret:
             # Development/test only: a fixed, obviously-insecure key.
             self.session_secret = "dev-only-insecure-session-secret-change-me!!"  # noqa: S105
         return self
+
+    def _check_staging(self) -> None:
+        problems = []
+        if self.auth_mode != "oidc":
+            problems.append("PT_AUTH_MODE must be 'oidc' in staging (dev login is unauthenticated)")
+        if len(self.session_secret) < 32:
+            problems.append(
+                "PT_SESSION_SECRET must be at least 32 characters (the container entrypoint generates one when it is unset)"
+            )
+        if problems:
+            raise ValueError("Refusing to start: " + "; ".join(problems))
+        if not self.oidc_configured and not self.local_auth:
+            log.warning(
+                "No sign-in method is configured: set PT_LOCAL_AUTH=true (with PT_LOCAL_ADMIN_EMAIL and "
+                "PT_LOCAL_ADMIN_PASSWORD) and/or the Entra settings (PT_OIDC_AUTHORITY, PT_OIDC_CLIENT_ID, "
+                "PT_OIDC_CLIENT_SECRET). The app runs, but nobody can sign in."
+            )
+        elif not self.oidc_configured:
+            log.info("Entra sign-in is not configured; local accounts only.")
+        if not self.base_url.startswith("https://"):
+            log.warning(
+                "PT_BASE_URL is not set to this deployment's https:// URL; sign-in redirects and "
+                "links in emails will be wrong until it is."
+            )
+
+    def _production_problems(self) -> list[str]:
+        problems = []
+        if self.auth_mode != "oidc":
+            problems.append("PT_AUTH_MODE must be 'oidc' in production (dev login is unauthenticated)")
+        if len(self.session_secret) < 32:
+            problems.append("PT_SESSION_SECRET must be at least 32 characters")
+        if not self.base_url.startswith("https://"):
+            problems.append("PT_BASE_URL must be https:// in production")
+        if self.database_url.startswith("sqlite"):
+            problems.append("PT_DATABASE_URL must point at PostgreSQL in production")
+        if self.sam_demo:
+            problems.append("PT_SAM_DEMO answers vendor checks from fictional data; production checks SAM.gov")
+        return problems
+
+    def _production_sign_in_problems(self) -> list[str]:
+        """Entra only, unless the server's settings say PT_REQUIRE_ENTRA=false: then local accounts only.
+        Never both: an admin could give an Entra user's account a local password and sign in as them
+        without Entra's multi-factor sign-in."""
+        if not self.require_entra:
+            problems = []
+            if not self.local_auth:
+                problems.append(
+                    "PT_REQUIRE_ENTRA=false needs PT_LOCAL_AUTH=true (with PT_LOCAL_ADMIN_EMAIL and "
+                    "PT_LOCAL_ADMIN_PASSWORD), or nobody can sign in"
+                )
+            if self.oidc_configured:
+                problems.append(
+                    "PT_REQUIRE_ENTRA=false means local accounts only: remove the Entra settings, or remove "
+                    "PT_REQUIRE_ENTRA and PT_LOCAL_AUTH to sign in with Entra"
+                )
+            return problems
+        problems = []
+        if self.local_auth:
+            problems.append("PT_LOCAL_AUTH is refused in production unless PT_REQUIRE_ENTRA=false is also set")
+        if not self.oidc_configured:
+            problems.append("PT_OIDC_AUTHORITY, PT_OIDC_CLIENT_ID and PT_OIDC_CLIENT_SECRET are required")
+        return problems
 
     @model_validator(mode="after")
     def _business_timezone(self) -> Settings:

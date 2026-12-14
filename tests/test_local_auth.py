@@ -1,7 +1,9 @@
-"""Local email + password sign-in (PT_LOCAL_AUTH): testing only, alongside optional Entra SSO."""
+"""Local email + password sign-in (PT_LOCAL_AUTH): staging, or production with PT_REQUIRE_ENTRA=false;
+alongside optional Entra SSO."""
 
 from __future__ import annotations
 
+import logging
 import re
 
 import pytest
@@ -45,6 +47,59 @@ def test_production_refuses_local_auth():
             oidc_client_id="i",
             oidc_client_secret="s",
         )
+
+
+PRODUCTION = {
+    "env": "production",
+    "auth_mode": "oidc",
+    "session_secret": SECRET,
+    "base_url": "https://x",
+    "database_url": "postgresql://x",
+}
+ENTRA = {"oidc_authority": "https://login.microsoftonline.us/t/v2.0", "oidc_client_id": "i", "oidc_client_secret": "s"}
+
+
+def test_REQ_040_production_signs_in_with_local_accounts_when_entra_is_not_required(monkeypatch, caplog):
+    """Requirement REQ-040: PT_REQUIRE_ENTRA=false in the server's settings lets production run on local
+    accounts with no Entra settings, and every start logs that it does."""
+    monkeypatch.setenv("PT_REQUIRE_ENTRA", "false")
+    with caplog.at_level(logging.WARNING, logger="procurement.config"):
+        s = Settings(**PRODUCTION, local_auth=True)
+    assert s.local_auth and not s.oidc_configured and s.auth_mode == "oidc"
+    assert "PT_REQUIRE_ENTRA=false" in caplog.text
+
+
+def test_REQ_040_production_signs_in_with_entra_or_local_accounts_never_both():
+    """With both on, an admin could give an Entra user's account a local password and sign in as them
+    without Entra's multi-factor sign-in."""
+    with pytest.raises(ValueError, match="remove the Entra settings"):
+        Settings(**PRODUCTION, **ENTRA, require_entra=False, local_auth=True)
+
+
+def test_REQ_040_without_entra_production_still_needs_local_accounts():
+    with pytest.raises(ValueError, match="PT_LOCAL_AUTH=true"):
+        Settings(**PRODUCTION, require_entra=False)
+
+
+def test_REQ_040_by_default_production_requires_entra_and_refuses_local_accounts():
+    Settings(**PRODUCTION, **ENTRA)
+    with pytest.raises(ValueError, match="PT_OIDC_AUTHORITY"):
+        Settings(**PRODUCTION)
+    with pytest.raises(ValueError, match="PT_REQUIRE_ENTRA=false"):
+        Settings(**PRODUCTION, **ENTRA, local_auth=True)
+
+
+@pytest.mark.parametrize(
+    ("unsafe", "named"),
+    [
+        ({"base_url": "http://x"}, "PT_BASE_URL"),
+        ({"database_url": "sqlite:///x"}, "PostgreSQL"),
+        ({"sam_demo": True}, "PT_SAM_DEMO"),
+    ],
+)
+def test_REQ_040_the_switch_relaxes_no_other_production_rule(unsafe, named):
+    with pytest.raises(ValueError, match=named):
+        Settings(**{**PRODUCTION, **unsafe}, require_entra=False, local_auth=True)
 
 
 @pytest.fixture()

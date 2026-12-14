@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-14
+
+- On-prem production can sign in without Entra (operator): `PT_REQUIRE_ENTRA=false` in `deploy/.env`, with `PT_LOCAL_AUTH=true` and the local admin settings, and no Entra settings: local accounts or Entra, never both (REQ-040, REQ-041). Updated the preflight, run sheet step 6, `env.example`, the app secrets example, the staging runbook's comparison, the production checklist, decision 4 in `docs/DECISIONS.md`, and the sign-in page text. The staging and production checks in `app/config.py` moved into helpers, which brings `_guards` under the complexity cap. 327 passed, 6 skipped on SQLite.
+- End to end on the compose stack in production mode, no Entra settings: without the switch the stack refuses to start and says why; with it, the app and mailer start with the warning, and after run sheet step 8 the local admin signs in through the proxy (wrong password refused, no Microsoft button, no dev login, deep health 200). The deployment verifier's production profile passed 13 of 14; the one failure was the test certificate's 7-day life.
+- Found on the way: on-prem, `compose.yml` starts the app without the image's entrypoint, so nothing created the first local admin. Step 8's command now runs `bootstrap-local-admin` (it skips itself when local accounts are off).
+
+---
+
 ## 2026-12-10
 
 - Plan accepted by the operator: fixes for the 2026-12-06 security review, workspace coding standards, and a SAM.gov vendor register reusing the standalone vendor-check tool.
@@ -35,6 +43,11 @@
 ## Decisions
 
 One block per decision, newest first.
+
+### 2026-12-14 - On-prem production may sign in without Entra
+**Chose:** `PT_REQUIRE_ENTRA=false` in the server's `deploy/.env` lets production use local accounts (the operator, "for now"), so only the server's administrator can turn it on. Off by default; every other production rule stays.
+**Rejected:** running the server as `PT_ENV=staging` (also drops the https, PostgreSQL and demo-data rules); letting `PT_LOCAL_AUTH=true` alone allow it (one line copied from staging would weaken production); Entra and local accounts both on in production (two ways into the same accounts, one without multi-factor sign-in; raised by the automated security review); a setting in the admin pages (any app admin could change it).
+**Cost:** local accounts have no multi-factor sign-in, and the admin knows each temporary password until its owner changes it. The app and the preflight warn at every start.
 
 ### 2026-12-10 - Business dates in America/Chicago
 **Chose:** business dates are dates in `PT_TIMEZONE`, set to America/Chicago (the operator); required in staging and production so a deployment cannot fall back to UTC unnoticed. Timestamps stay UTC and are shown labelled UTC.

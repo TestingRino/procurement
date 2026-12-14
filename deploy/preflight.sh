@@ -25,6 +25,9 @@ pass() { printf '  PASS  %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n        -> %s\n' "$1" "$2"; fails=$((fails + 1)); }
 warn() { printf '  WARN  %s\n        -> %s\n' "$1" "$2"; }
 mode_of() { stat -c '%a' "$1" 2>/dev/null || echo "?"; }
+# Production signs in with Entra unless .env says PT_REQUIRE_ENTRA=false: then local accounts only, never both.
+# The same false values as the app (pydantic): false, 0, no, off, f, n, in any case.
+entra_optional() { local v="${PT_REQUIRE_ENTRA:-true}"; case "${v,,}" in false | 0 | no | off | f | n) return 0 ;; *) return 1 ;; esac; }
 
 echo "Tools"
 if docker version --format '{{.Server.Version}}' >/dev/null 2>&1; then pass "Docker Engine $(docker version --format '{{.Server.Version}}')"
@@ -39,17 +42,27 @@ else
   [[ "$(mode_of .env)" =~ ^6[04]0$ ]] && pass ".env permissions $(mode_of .env)" || fail ".env permissions $(mode_of .env)" "chmod 600 .env"
   # shellcheck disable=SC1091
   set -a; . ./.env; set +a
-  for k in PT_VERSION PT_POSTGRES_IMAGE PT_BASE_URL PT_OIDC_AUTHORITY PT_OIDC_CLIENT_ID PT_MAIL_FROM; do
+  oidc_keys=""; entra_optional || oidc_keys="PT_OIDC_AUTHORITY PT_OIDC_CLIENT_ID"
+  for k in PT_VERSION PT_POSTGRES_IMAGE PT_BASE_URL $oidc_keys PT_MAIL_FROM; do
     [[ -n "${!k:-}" ]] && pass "$k is set" || fail "$k is set" "Fill in $k in .env."
   done
   [[ "${PT_POSTGRES_IMAGE:-}" == *@sha256:* ]] && pass "PostgreSQL image pinned by digest" \
     || fail "PostgreSQL image pinned by digest" "Use the value from env.example (name@sha256:...)."
   [[ "${PT_BASE_URL:-}" == https://* ]] && pass "PT_BASE_URL uses https" || fail "PT_BASE_URL uses https" "Set PT_BASE_URL=https://<hostname>."
-  case "${PT_OIDC_AUTHORITY:-}" in
-    https://login.microsoftonline.us/*/v2.0) pass "OIDC authority is GCC High (login.microsoftonline.us)";;
-    https://login.microsoftonline.com/*) warn "OIDC authority is commercial Azure" "GCC High tenants use https://login.microsoftonline.us/<tenant-id>/v2.0";;
-    *) fail "OIDC authority format" "Expected https://login.microsoftonline.us/<tenant-id>/v2.0";;
-  esac
+  if ! entra_optional; then
+    case "${PT_OIDC_AUTHORITY:-}" in
+      https://login.microsoftonline.us/*/v2.0) pass "OIDC authority is GCC High (login.microsoftonline.us)";;
+      https://login.microsoftonline.com/*) warn "OIDC authority is commercial Azure" "GCC High tenants use https://login.microsoftonline.us/<tenant-id>/v2.0";;
+      *) fail "OIDC authority format" "Expected https://login.microsoftonline.us/<tenant-id>/v2.0";;
+    esac
+  fi
+  if entra_optional; then
+    warn "Entra sign-in is not required (PT_REQUIRE_ENTRA=false)" "Local accounts have no multi-factor sign-in, and the admin knows each temporary password until its owner changes it. Register the app in Entra (step 1) when you can."
+    [[ "${PT_LOCAL_AUTH:-}" == "true" ]] && pass "PT_LOCAL_AUTH is true" || fail "PT_LOCAL_AUTH is true" "Set PT_LOCAL_AUTH=true, or nobody can sign in."
+    [[ -n "${PT_LOCAL_ADMIN_EMAIL:-}" ]] && pass "PT_LOCAL_ADMIN_EMAIL is set" || fail "PT_LOCAL_ADMIN_EMAIL is set" "Set the first admin's email in .env (step 6)."
+    [[ -z "${PT_OIDC_CLIENT_ID:-}" ]] && pass "PT_OIDC_CLIENT_ID is empty" \
+      || fail "PT_OIDC_CLIENT_ID is empty" "PT_REQUIRE_ENTRA=false means local accounts only: empty the Entra settings, or remove PT_REQUIRE_ENTRA and PT_LOCAL_AUTH to sign in with Entra."
+  fi
   if [[ "${PT_MAIL_BACKEND:-smtp}" == "smtp" ]]; then
     [[ -n "${PT_SMTP_HOST:-}" ]] && pass "SMTP relay host set" || fail "SMTP relay host set" "Set PT_SMTP_HOST (and PT_SMTP_PORT) in .env."
   else
@@ -71,10 +84,18 @@ if [[ -d secrets ]]; then
       . ./secrets/app_secrets.sh
       [[ ${#PT_SESSION_SECRET} -ge 32 ]] && echo ok1
       [[ -n "${PT_OIDC_CLIENT_SECRET:-}" ]] && echo ok2
+      admin_pw="${PT_LOCAL_ADMIN_PASSWORD:-}"
+      [[ ${#admin_pw} -ge 12 ]] && echo ok3
     ) > /tmp/.pt_preflight.$$ 2>/dev/null
     grep -q ok1 /tmp/.pt_preflight.$$ && pass "PT_SESSION_SECRET is at least 32 characters" \
       || fail "PT_SESSION_SECRET is at least 32 characters" "Generate one: python3 -c \"import secrets; print(secrets.token_urlsafe(48))\""
-    grep -q ok2 /tmp/.pt_preflight.$$ && pass "PT_OIDC_CLIENT_SECRET is set" || fail "PT_OIDC_CLIENT_SECRET is set" "Paste the Entra client secret value (step 1.4)."
+    if ! entra_optional; then
+      grep -q ok2 /tmp/.pt_preflight.$$ && pass "PT_OIDC_CLIENT_SECRET is set" || fail "PT_OIDC_CLIENT_SECRET is set" "Paste the Entra client secret value (step 1.4)."
+    fi
+    if entra_optional; then
+      grep -q ok3 /tmp/.pt_preflight.$$ && pass "PT_LOCAL_ADMIN_PASSWORD is set" \
+        || fail "PT_LOCAL_ADMIN_PASSWORD is set" "Set the first admin's password, 12 or more characters (step 6)."
+    fi
     rm -f /tmp/.pt_preflight.$$
   else
     fail "secrets/app_secrets.sh present" "cp app_secrets.example.sh secrets/app_secrets.sh, fill it, chmod 444 (step 6)."
@@ -100,10 +121,12 @@ fi
 
 echo "Network (from this VM)"
 if getent hosts "$host" >/dev/null 2>&1; then pass "DNS: $host resolves"; else fail "DNS: $host resolves" "Create the DNS record (step 4)."; fi
-if [[ -n "${PT_OIDC_AUTHORITY:-}" ]] && curl -sf --max-time 10 "${PT_OIDC_AUTHORITY%/}/.well-known/openid-configuration" >/dev/null; then
-  pass "Entra sign-in metadata reachable"
-else
-  fail "Entra sign-in metadata reachable" "Allow outbound HTTPS to login.microsoftonline.us and check the tenant ID in PT_OIDC_AUTHORITY."
+if ! entra_optional; then
+  if [[ -n "${PT_OIDC_AUTHORITY:-}" ]] && curl -sf --max-time 10 "${PT_OIDC_AUTHORITY%/}/.well-known/openid-configuration" >/dev/null; then
+    pass "Entra sign-in metadata reachable"
+  else
+    fail "Entra sign-in metadata reachable" "Allow outbound HTTPS to login.microsoftonline.us and check the tenant ID in PT_OIDC_AUTHORITY."
+  fi
 fi
 if [[ "${PT_MAIL_BACKEND:-smtp}" == "smtp" && -n "${PT_SMTP_HOST:-}" ]]; then
   if timeout 5 bash -c "exec 3<>/dev/tcp/${PT_SMTP_HOST}/${PT_SMTP_PORT:-587}" 2>/dev/null; then pass "SMTP relay ${PT_SMTP_HOST}:${PT_SMTP_PORT:-587} reachable"

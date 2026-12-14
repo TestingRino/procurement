@@ -8,7 +8,7 @@ or OPEN. Change a row by pull request.
 | 1 | Platform | DECIDED | Custom web app (not Power BI / Power Apps) | Owner direction: run and host our own tools |
 | 2 | Hosting | DECIDED | On-prem vSphere, Ubuntu 24.04 VM, Docker Compose | Inside the corporate boundary; reuses the ATO repo's hardening and ConMon |
 | 3 | Stack | DECIDED | Python 3.12 + FastAPI + server-rendered HTML + htmx | Matches the ATO repo's Python tooling; minimal JavaScript, small dependency tree |
-| 4 | Sign-in | DECIDED (default) | Entra ID (GCC High, `login.microsoftonline.us`) OIDC; admin = Entra app roles | Requires an app registration (run sheet step 1) |
+| 4 | Sign-in | DECIDED (default) | Entra ID (GCC High, `login.microsoftonline.us`) OIDC; admin = Entra app roles | Requires an app registration (run sheet step 1). Until it exists, `PT_REQUIRE_ENTRA=false` in the server's `deploy/.env` allows local accounts in production (operator, 2026-12-14) |
 | 5 | Direct routing | DECIDED | Project Lead → Program Lead → Finance | Leads are set per project by admins |
 | 6 | Indirect routing | DECIDED | HR / Executive → Finance, in sequence | Owner: "several in sequence". Default is two groups; edit in Admin → Routing |
 | 7 | Dollar threshold | DECIDED | Configurable amount adds an Executive group step | **Amount not set yet**: blank = off. Finance should set it |

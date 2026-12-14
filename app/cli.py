@@ -10,7 +10,7 @@
                                           through the day, within the daily check limit)
   python -m app.cli check-config          print routing/config problems; exit 1 if any
   python -m app.cli demo-users            (not production) create sample users to log in as
-  python -m app.cli bootstrap-local-admin create/update the local admin (staging, PT_LOCAL_AUTH)
+  python -m app.cli bootstrap-local-admin create/update the local admin (PT_LOCAL_AUTH)
   python -m app.cli import-reference projects|accounts FILE [--apply] [--deactivate-missing]
                                           [--cost-type direct|indirect]
                                           import a Deltek CSV/XLSX export; without --apply it only

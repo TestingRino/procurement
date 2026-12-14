@@ -1,5 +1,5 @@
-"""Sign-in: Microsoft Entra ID (OIDC), local email + password accounts for testing
-(PT_LOCAL_AUTH, development/staging only), and a development-only pick-a-user login.
+"""Sign-in: Microsoft Entra ID (OIDC), local email + password accounts (PT_LOCAL_AUTH: development
+and staging, or production with PT_REQUIRE_ENTRA=false), and a development-only pick-a-user login.
 
 For Entra users, admin roles come from Entra app roles in the ID token ("roles" claim), so who is
 an admin is managed in Entra (Enterprise applications → Users and groups), not in this app.

@@ -11,7 +11,7 @@ HTTPS staging site, checks `GET /health`, and runs an OWASP ZAP passive scan. Se
 
 | | Staging | Production |
 |---|---|---|
-| Sign-in | **Local email + password accounts** (`PT_LOCAL_AUTH=true`), plus "Sign in with Microsoft" when Entra is configured. The passwordless development login is refused | Entra ID only; local accounts are refused |
+| Sign-in | **Local email + password accounts** (`PT_LOCAL_AUTH=true`), plus "Sign in with Microsoft" when Entra is configured. The passwordless development login is refused | Entra ID only, unless the server's `.env` sets `PT_REQUIRE_ENTRA=false` (on-prem run sheet, step 6) |
 | Entra settings missing | Fine: local accounts only | Refuses to start |
 | No sign-in method at all | App starts; `/login` returns 503 so nobody can sign in | Refuses to start |
 | `PT_SESSION_SECRET` missing | Random per container (sign-ins reset on restart), with a warning | Refuses to start |

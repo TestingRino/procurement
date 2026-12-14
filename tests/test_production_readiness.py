@@ -9,6 +9,7 @@ environment (log forwarding, monitoring, TLS, backups) are in scripts/verify_dep
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -242,6 +243,49 @@ def test_REQ_014_database_is_healthy_only_once_it_takes_network_connections():
     db = compose_services()["db"]
     check = db[db.index("healthcheck:") : db.index("interval:")]
     assert re.search(r"pg_isready -h 127\.0\.0\.1 ", check)
+
+
+def run_preflight(tmp_path: Path, settings: str, app_secrets: str) -> str:
+    """deploy/preflight.sh in a scratch deploy folder. Docker, TLS and DNS checks fail there; the caller
+    looks only at the sign-in lines."""
+    deploy = tmp_path / "deploy"
+    (deploy / "secrets").mkdir(parents=True, mode=0o700)
+    (deploy / "compose.yml").write_text("services: {}\n")
+    (deploy / ".env").write_text("PT_BASE_URL=https://localhost\n" + settings)
+    (deploy / ".env").chmod(0o600)
+    (deploy / "secrets" / "app_secrets.sh").write_text(f"export PT_SESSION_SECRET='{'s' * 48}'\n" + app_secrets)
+    run = subprocess.run(
+        ["bash", str(ROOT / "deploy" / "preflight.sh")], cwd=deploy, capture_output=True, text=True, timeout=120
+    )
+    return run.stdout
+
+
+def test_REQ_041_preflight_checks_local_accounts_instead_of_entra_when_entra_is_not_required(tmp_path):
+    """Requirement REQ-041: the preflight applies REQ-040's rule, so it neither fails a deployment that
+    leaves Entra out on purpose nor passes one that can't sign anybody in."""
+    out = run_preflight(
+        tmp_path,
+        # The authority line is env.example's placeholder, left in place.
+        "PT_OIDC_AUTHORITY=https://login.microsoftonline.us/<tenant-id>/v2.0\n"
+        "PT_REQUIRE_ENTRA=false\nPT_LOCAL_AUTH=true\nPT_LOCAL_ADMIN_EMAIL=admin@example.com\n",
+        "export PT_LOCAL_ADMIN_PASSWORD='" + "-".join(["harbor", "lantern", "quiet", "river"]) + "'\n",
+    )
+    for line in ("PT_LOCAL_AUTH is true", "PT_LOCAL_ADMIN_EMAIL is set", "PT_LOCAL_ADMIN_PASSWORD is set"):
+        assert f"PASS  {line}" in out
+    assert "WARN  Entra sign-in is not required" in out
+    assert not re.search(r"FAIL .*(OIDC|Entra)", out)
+
+    out = run_preflight(tmp_path / "missing", "PT_REQUIRE_ENTRA=false\nPT_OIDC_CLIENT_ID=abc\n", "")
+    for line in ("PT_LOCAL_AUTH is true", "PT_LOCAL_ADMIN_EMAIL is set", "PT_LOCAL_ADMIN_PASSWORD is set"):
+        assert f"FAIL  {line}" in out
+    assert "FAIL  PT_OIDC_CLIENT_ID is empty" in out  # Entra or local accounts, never both
+
+
+def test_REQ_041_preflight_still_requires_entra_by_default(tmp_path):
+    out = run_preflight(tmp_path, "", "")
+    for line in ("PT_OIDC_AUTHORITY is set", "PT_OIDC_CLIENT_ID is set", "PT_OIDC_CLIENT_SECRET is set"):
+        assert f"FAIL  {line}" in out
+    assert "LOCAL" not in out
 
 
 def test_REQ_015_every_deployment_names_the_business_timezone():

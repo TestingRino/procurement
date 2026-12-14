@@ -12,6 +12,7 @@ All notable changes to this project are recorded here. Format: [Keep a Changelog
 - Vendor register sheet in the logs export.
 - `PT_SAM_API_KEY`, `PT_SAM_API_HOST` and `PT_SAM_DEMO` settings. The fictional SAM.gov records include the `demo-data` vendors.
 - `docs/REQUIREMENTS.md`: requirements from 2026-12-10 onward, with their tests.
+- `PT_REQUIRE_ENTRA=false` in the server's `deploy/.env` lets on-prem production sign in with local accounts instead of Entra (never both) until the Entra app registration exists (run sheet step 6, "Signing in without Entra"). Off by default; the preflight checks the local admin settings instead of Entra's. The sign-in and Users pages no longer call local accounts "for testing".
 
 ### Changed
 - `deploy/.env.example` is now `deploy/env.example`, so it shows in a directory listing. It also lists `PT_TIMEZONE`, `PT_SAM_API_HOST` and `PT_SAM_DEMO`. Copy it to `deploy/.env` as before.

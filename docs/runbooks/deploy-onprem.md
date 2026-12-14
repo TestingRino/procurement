@@ -34,6 +34,8 @@ Fill this in before you start. None of it is secret, so it can go in the change 
 
 ## 1. Register the app in Entra ID (GCC High)
 
+Without Entra for now: skip this step and follow "Signing in without Entra" in step 6.
+
 1. Go to Entra admin center (`entra.microsoft.us`) → App registrations → New registration.
    - Name: `Procurement Tracker`. Supported account types: this organizational directory only.
    - Redirect URI (Web): `https://<hostname>/auth/callback`, using the hostname you choose in step 4.
@@ -123,7 +125,7 @@ Edit `.env` and set the following. None of these values are secrets.
 - `PT_BASE_URL`: `https://<hostname>`
 - `PT_OIDC_AUTHORITY`: `https://login.microsoftonline.us/<tenant-id>/v2.0`. The app accepts only tokens from
   this tenant, so it must hold your tenant ID (not `common` or `organizations`, which sign nobody in)
-- `PT_OIDC_CLIENT_ID`
+- `PT_OIDC_CLIENT_ID` (leave it empty to sign in without Entra, end of this step)
 - `PT_SMTP_HOST` and `PT_MAIL_FROM`
 - `PT_TIMEZONE`, only if business dates are not in `America/Chicago` (the default in `compose.yml`)
 
@@ -151,7 +153,7 @@ cp app_secrets.example.sh secrets/app_secrets.sh
 Edit `secrets/app_secrets.sh` and fill in:
 
 - `PT_SESSION_SECRET`: generate it with the command in the file's comment
-- `PT_OIDC_CLIENT_SECRET`: the value from step 1.4
+- `PT_OIDC_CLIENT_SECRET`: the value from step 1.4 (leave it empty without Entra)
 - the SMTP login, if your relay needs one
 - `PT_SAM_API_KEY`, if you have one. Without it, vendors are checked in SAM.gov by hand. The
   `app` and `mailer` containers call `https://api.sam.gov` directly. The image does not trust a
@@ -165,6 +167,29 @@ chmod 444 secrets/app_secrets.sh
 ```
 
 Never paste these values into a ticket or chat.
+
+### Signing in without Entra
+
+Until the Entra app registration (step 1) exists, production can run on local email + password
+accounts. Only someone who can edit `.env` on the server can turn this on; nothing in the app can.
+
+- In `.env`: `PT_REQUIRE_ENTRA=false`, `PT_LOCAL_AUTH=true`, `PT_LOCAL_ADMIN_EMAIL` (the first
+  admin's email) and, optionally, `PT_LOCAL_ADMIN_NAME`. Leave `PT_OIDC_CLIENT_ID` and the client secret
+  empty: production signs in with Entra or with local accounts, never both, and refuses to start otherwise.
+- In `secrets/app_secrets.sh`: `PT_LOCAL_ADMIN_PASSWORD`, 12 or more characters, not containing the
+  email name. Step 8 creates this admin with both admin roles; rerunning step 8's command resets the
+  admin's password to the one in this file.
+- The first admin adds everyone else under **Users** and gives each a temporary password, which
+  they change at first sign-in. Give roles, limits and groups before setting the password: an admin
+  can't give approval authority to an account whose password that admin has set.
+
+What it costs: local accounts have no multi-factor sign-in, and the admin knows each temporary
+password until its owner changes it. The app logs a warning at every start, and the preflight shows
+one.
+
+Moving to Entra later: do step 1, fill in `PT_OIDC_AUTHORITY`, `PT_OIDC_CLIENT_ID` and the client
+secret, remove `PT_REQUIRE_ENTRA` and `PT_LOCAL_AUTH` from `.env`, and run `docker compose up -d`.
+Each person's first Microsoft sign-in links to their existing account by email.
 
 ## 7. Preflight, then start
 
@@ -192,16 +217,18 @@ A line starting with `Refusing to start:` says exactly which setting is missing.
 ## 8. Load the starting reference data
 
 ```bash
-docker compose exec app sh -c '. /run/secrets/app_secrets && export PT_DATABASE_URL="postgresql+psycopg://pt_app:$(cat /run/secrets/db_password)@db/procurement" && python -m app.cli seed && python -m app.cli check-config'
+docker compose exec app sh -c '. /run/secrets/app_secrets && export PT_DATABASE_URL="postgresql+psycopg://pt_app:$(cat /run/secrets/db_password)@db/procurement" && python -m app.cli seed && python -m app.cli bootstrap-local-admin && python -m app.cli check-config'
 ```
 
-Expect: a list of `added ...` lines, then exit code 0. This loads the accounts, projects and
+Expect: a list of `added ...` lines, `Local admin <email> ready` when signing in without Entra (otherwise
+`Local admin not configured ...; skipping.`), then exit code 0. This loads the accounts, projects and
 locations from the PR Request Form, the Finance, HR / Executive and Executive groups, and the
 default routing.
 
 ## 9. Configure in the app (as an admin)
 
-1. Sign in at `https://<hostname>` with an account that has `Procurement.Admin` or `Finance.Admin`.
+1. Sign in at `https://<hostname>` with an account that has `Procurement.Admin` or `Finance.Admin`
+   (without Entra: the local admin from step 6).
 2. **Users:** add project leads, program leads and group members by email (name as
    "Last, First") if they haven't signed in yet.
 3. **Reference data → Projects:** set the Project Lead and Program Lead for each active project.
