@@ -50,12 +50,17 @@ def lock_request(db: Session, req_id: int) -> PurchaseRequest | None:
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SET LOCAL lock_timeout = '15s'"))
     try:
-        return db.scalar(select(PurchaseRequest).where(PurchaseRequest.id == req_id).with_for_update()
-                         .execution_options(populate_existing=True))
+        return db.scalar(
+            select(PurchaseRequest)
+            .where(PurchaseRequest.id == req_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
     except OperationalError as e:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Someone else is changing this request right now. "
-                            "Wait a few seconds and try again.") from e
+        raise HTTPException(
+            status_code=409, detail="Someone else is changing this request right now. Wait a few seconds and try again."
+        ) from e
 
 
 def load_request(db: Session, req_id: int, user: User, lock: bool = False) -> PurchaseRequest:
@@ -81,7 +86,10 @@ def home(request: Request, user: User = Depends(current_user), db: Session = Dep
 def approvals(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
     pending = wf.pending_for(db, user)
     decided = db.scalars(
-        select(ApprovalStep).where(ApprovalStep.decided_by_id == user.id).order_by(ApprovalStep.decided_at.desc()).limit(50)
+        select(ApprovalStep)
+        .where(ApprovalStep.decided_by_id == user.id)
+        .order_by(ApprovalStep.decided_at.desc())
+        .limit(50)
     ).all()
     return render(request, "approvals/inbox.html", user=user, pending=pending, decided=decided)
 
@@ -150,26 +158,31 @@ async def edit(req_id: int, request: Request, user: User = Depends(current_user)
 
 
 @router.post("/requests/import-form", dependencies=csrf)
-async def import_form(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
-    """Create a draft from a filled-in Excel PR Request Form (the old template)."""
+def import_form(  # type: ignore[no-untyped-def]
+    request: Request,
+    file: UploadFile | None = File(None),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Create a draft from a filled-in Excel PR Request Form (the old template).
+
+    A plain `def` so FastAPI runs the blocking workbook parse in its thread pool, not on the event loop."""
     from app import history_import
     from app.config import get_settings
     from app.importer import ImportFileError
 
-    f = await request.form()
-    upload = f.get("file")
-    if upload is None or not getattr(upload, "filename", ""):
+    if file is None or not file.filename:
         flash(request, "Choose the filled-in Excel PR form.", "error")
         return redirect("/requests/new")
-    data = await upload.read(get_settings().upload_max_bytes + 1)
+    data = file.file.read(get_settings().upload_max_bytes + 1)  # one byte over the cap is refused when parsed
     try:
-        req, notes = history_import.draft_from_pr_form(db, data, upload.filename, user)
+        req, notes = history_import.draft_from_pr_form(db, data, file.filename, user)
     except ImportFileError as e:
         db.rollback()
         flash(request, str(e), "error")
         return redirect("/requests/new")
     db.commit()
-    flash(request, f"Draft created from {upload.filename}. " + " ".join(notes), "success")
+    flash(request, f"Draft created from {file.filename}. " + " ".join(notes), "success")
     return redirect(f"/requests/{req.id}/edit")
 
 
@@ -188,16 +201,23 @@ def detail(req_id: int, request: Request, user: User = Depends(current_user), db
 
     ctx = {**admin_context(db), **purchasing_context(db)} if user.is_admin else {}
     return render(
-        request, "requests/detail.html", user=user, req=req, decidable=decidable,
+        request,
+        "requests/detail.html",
+        user=user,
+        req=req,
+        decidable=decidable,
         can_edit=wf.can_requestor_edit(req, user),
         categories=[c for c in ATTACHMENT_CATEGORIES if may_upload_category(user, req, c)],
         files=[a for a in req.attachments if a.removed_at is None],
         photo_category=PHOTO_CATEGORY,
         removed_files=[a for a in req.attachments if a.removed_at is not None],
-        checklist=purchasing.checklist(db, req), assets_needed=purchasing.assets_required(req),
+        checklist=purchasing.checklist(db, req),
+        assets_needed=purchasing.assets_required(req),
         can_receive=req.requestor_id == user.id or user.is_admin,
-        tolerance=wf.tolerance_limit(db, req), today=wf.today(),
-        proc=purchasing.procurement_view(db, req, user), **ctx,
+        tolerance=wf.tolerance_limit(db, req),
+        today=wf.today(),
+        proc=purchasing.procurement_view(db, req, user),
+        **ctx,
     )
 
 
@@ -213,8 +233,9 @@ def choose_approvers(req_id: int, request: Request, user: User = Depends(current
         preview = wf.chain_preview(db, req) if not problems else []
     except wf.WorkflowError as e:
         problems, preview = [str(e)], []
-    return render(request, "requests/submit.html", user=user, req=req, problems=problems,
-                  preview=list(enumerate(preview)))
+    return render(
+        request, "requests/submit.html", user=user, req=req, problems=problems, preview=list(enumerate(preview))
+    )
 
 
 @router.post("/requests/{req_id}/submit", dependencies=csrf)
@@ -241,7 +262,13 @@ async def submit(req_id: int, request: Request, user: User = Depends(current_use
 
 
 @router.post("/requests/{req_id}/withdraw", dependencies=csrf)
-def withdraw(req_id: int, request: Request, reason: str = Form(""), user: User = Depends(current_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
+def withdraw(
+    req_id: int,
+    request: Request,
+    reason: str = Form(""),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):  # type: ignore[no-untyped-def]
     req = load_request(db, req_id, user, lock=True)
     try:
         wf.cancel_by_requestor(db, req, user, reason)
@@ -255,9 +282,13 @@ def withdraw(req_id: int, request: Request, reason: str = Form(""), user: User =
 
 @router.post("/requests/{req_id}/steps/{step_id}/decide", dependencies=csrf)
 def decide(  # type: ignore[no-untyped-def]
-    req_id: int, step_id: int, request: Request,
-    decision: str = Form(...), comment: str = Form(""),
-    user: User = Depends(current_user), db: Session = Depends(get_db),
+    req_id: int,
+    step_id: int,
+    request: Request,
+    decision: str = Form(...),
+    comment: str = Form(""),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
 ):
     req = load_request(db, req_id, user, lock=True)
     step = db.get(ApprovalStep, step_id)
@@ -275,16 +306,25 @@ def decide(  # type: ignore[no-untyped-def]
 
 @router.post("/requests/{req_id}/files", dependencies=csrf)
 def upload(  # type: ignore[no-untyped-def]
-    req_id: int, request: Request, category: str = Form("Other"), line_item_id: str = Form(""),
-    file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db),
+    req_id: int,
+    request: Request,
+    category: str = Form("Other"),
+    line_item_id: str = Form(""),
+    file: UploadFile = File(...),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
 ):
     req = load_request(db, req_id, user, lock=True)
     if category not in ATTACHMENT_CATEGORIES:
         category = "Other"
     if not may_upload_category(user, req, category):
-        flash(request, f"Only a Procurement Rep can attach '{category}' files; they count toward the order "
-                       "checklist. Use 'Quote', 'Screenshot / spec' or 'Other' for your own documents, or "
-                       "ask Procurement to attach it.", "error")
+        flash(
+            request,
+            f"Only a Procurement Rep can attach '{category}' files; they count toward the order "
+            "checklist. Use 'Quote', 'Screenshot / spec' or 'Other' for your own documents, or "
+            "ask Procurement to attach it.",
+            "error",
+        )
         return redirect(f"/requests/{req_id}#files")
     li_id = opt_int(line_item_id)
     if li_id is not None and li_id not in {li.id for li in req.lines}:
@@ -297,13 +337,22 @@ def upload(  # type: ignore[no-untyped-def]
         return redirect(back)
     if category == PHOTO_CATEGORY and image_type(path_for(key)) is None:
         path_for(key).unlink(missing_ok=True)
-        flash(request, f"{name} isn't a photo the app can show. Use PNG, JPEG, GIF or WebP "
-                       "(a screenshot works too).", "error")
+        flash(
+            request,
+            f"{name} isn't a photo the app can show. Use PNG, JPEG, GIF or WebP (a screenshot works too).",
+            "error",
+        )
         return redirect(back)
     att = Attachment(
-        request_id=req.id, line_item_id=li_id, category=category, filename=name,
-        content_type=file.content_type or "application/octet-stream", size_bytes=size,
-        sha256=sha, storage_key=key, uploaded_by_id=user.id,
+        request_id=req.id,
+        line_item_id=li_id,
+        category=category,
+        filename=name,
+        content_type=file.content_type or "application/octet-stream",
+        size_bytes=size,
+        sha256=sha,
+        storage_key=key,
+        uploaded_by_id=user.id,
     )
     db.add(att)
     wf.audit(db, req, user, "file_uploaded", f"Uploaded {name} ({category})", sha256=sha, size=size)
@@ -324,9 +373,13 @@ def image(req_id: int, att_id: int, user: User = Depends(current_user), db: Sess
     mime = image_type(path)
     if mime is None:
         raise HTTPException(status_code=404)
-    return FileResponse(path, media_type=mime, content_disposition_type="inline", filename=att.filename,
-                        headers={"Content-Security-Policy": "default-src 'none'; sandbox",
-                                 "Cache-Control": "private, max-age=3600"})
+    return FileResponse(
+        path,
+        media_type=mime,
+        content_disposition_type="inline",
+        filename=att.filename,
+        headers={"Content-Security-Policy": "default-src 'none'; sandbox", "Cache-Control": "private, max-age=3600"},
+    )
 
 
 @router.get("/requests/{req_id}/files/{att_id}")
@@ -341,15 +394,21 @@ def download(req_id: int, att_id: int, user: User = Depends(current_user), db: S
     if not path.exists():
         raise HTTPException(status_code=410, detail="File is missing from storage; tell an admin.")
     return FileResponse(
-        path, filename=att.filename, media_type="application/octet-stream",
+        path,
+        filename=att.filename,
+        media_type="application/octet-stream",
         content_disposition_type="attachment",
     )
 
 
 @router.post("/requests/{req_id}/files/{att_id}/remove", dependencies=csrf)
 def remove_file(  # type: ignore[no-untyped-def]
-    req_id: int, att_id: int, request: Request, reason: str = Form(""),
-    user: User = Depends(current_user), db: Session = Depends(get_db),
+    req_id: int,
+    att_id: int,
+    request: Request,
+    reason: str = Form(""),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
 ):
     req = load_request(db, req_id, user, lock=True)
     att = db.get(Attachment, att_id)
@@ -369,7 +428,13 @@ def remove_file(  # type: ignore[no-untyped-def]
 
 
 @router.post("/requests/{req_id}/notes", dependencies=csrf)
-def add_note(req_id: int, request: Request, body: str = Form(...), user: User = Depends(current_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
+def add_note(
+    req_id: int,
+    request: Request,
+    body: str = Form(...),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):  # type: ignore[no-untyped-def]
     req = load_request(db, req_id, user, lock=True)
     if body.strip():
         db.add(Note(request_id=req.id, author_id=user.id, body=body.strip()))
@@ -406,8 +471,9 @@ async def receive(req_id: int, request: Request, user: User = Depends(current_us
         flash(request, " ".join(errors), "error")
         return redirect(f"/requests/{req_id}#receiving")
     try:
-        purchasing.record_receipt(db, req, user, qty, received_on, str(f.get("note", "")),
-                                  str(f.get("on_behalf_reason", "")))
+        purchasing.record_receipt(
+            db, req, user, qty, received_on, str(f.get("note", "")), str(f.get("on_behalf_reason", ""))
+        )
         db.commit()
         flash(request, "Receipt recorded. Thank you.", "success")
     except wf.WorkflowError as e:
@@ -430,8 +496,16 @@ async def add_assets(req_id: int, request: Request, user: User = Depends(current
     lid = opt_int(f.get("line_item_id"))
     line = next((li for li in req.lines if li.id == lid), None)
     try:
-        n = purchasing.add_assets(db, req, user, line, str(f.get("description", "")), items,
-                                  str(f.get("location", "")), f.get("is_government_property") == "on")
+        n = purchasing.add_assets(
+            db,
+            req,
+            user,
+            line,
+            str(f.get("description", "")),
+            items,
+            str(f.get("location", "")),
+            f.get("is_government_property") == "on",
+        )
         db.commit()
         flash(request, f"Recorded {n} asset tag(s).", "success")
     except wf.WorkflowError as e:
@@ -442,8 +516,11 @@ async def add_assets(req_id: int, request: Request, user: User = Depends(current
 
 @router.get("/me")
 def my_settings(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):  # type: ignore[no-untyped-def]
-    people = [u for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.display_name)).all()
-              if u.id != user.id]
+    people = [
+        u
+        for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.display_name)).all()
+        if u.id != user.id
+    ]
     from app.config import get_settings
 
     return render(request, "me.html", user=user, people=people, today=wf.today(), local_auth=get_settings().local_auth)
@@ -451,8 +528,11 @@ def my_settings(request: Request, user: User = Depends(current_user), db: Sessio
 
 @router.post("/me/delegation", dependencies=csrf)
 def set_delegation(  # type: ignore[no-untyped-def]
-    request: Request, delegate_id: str = Form(""), until: str = Form(""),
-    user: User = Depends(current_user), db: Session = Depends(get_db),
+    request: Request,
+    delegate_id: str = Form(""),
+    until: str = Form(""),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
 ):
     errors: list[str] = []
     d = db.get(User, opt_int(delegate_id)) if opt_int(delegate_id) else None
@@ -463,8 +543,15 @@ def set_delegation(  # type: ignore[no-untyped-def]
     try:
         moved = wf.set_delegation(db, user, d, until_d, user)
         db.commit()
-        flash(request, (f"Approvals go to {d.display_name} through {until_d}. {moved} waiting approval(s) moved."
-                        if d else "Delegation turned off."), "success")
+        flash(
+            request,
+            (
+                f"Approvals go to {d.display_name} through {until_d}. {moved} waiting approval(s) moved."
+                if d
+                else "Delegation turned off."
+            ),
+            "success",
+        )
     except wf.WorkflowError as e:
         db.rollback()
         flash(request, str(e), "error")
@@ -482,8 +569,12 @@ def password_form(request: Request, user: User = Depends(current_user)):  # type
 
 @router.post("/me/password", dependencies=csrf)
 def change_password(  # type: ignore[no-untyped-def]
-    request: Request, current: str = Form(""), new: str = Form(""), confirm: str = Form(""),
-    user: User = Depends(current_user), db: Session = Depends(get_db),
+    request: Request,
+    current: str = Form(""),
+    new: str = Form(""),
+    confirm: str = Form(""),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
 ):
     from app.auth import set_local_password
     from app.config import get_settings

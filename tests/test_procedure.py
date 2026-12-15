@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import io
 import re
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -65,7 +65,9 @@ def test_requestor_chooses_who_in_each_group(db, users):
 
 def test_choice_must_be_an_eligible_member(db, users):
     req = make_request(db, users["requestor"], CostType.INDIRECT)
-    hr_pos = next(i for i, (s, _o) in enumerate(wf.chain_preview(db, req)) if s.group and s.group.name == "HR / Executive")
+    hr_pos = next(
+        i for i, (s, _o) in enumerate(wf.chain_preview(db, req)) if s.group and s.group.name == "HR / Executive"
+    )
     with pytest.raises(wf.WorkflowError, match="Choose someone"):
         wf.submit(db, req, users["requestor"], {hr_pos: users["buyer"].id})
     with pytest.raises(wf.WorkflowError, match="Choose someone"):
@@ -135,12 +137,12 @@ def test_rep_returns_inaccurate_pr(db, users):
 def test_vendor_vetting_documents_and_sam_expiry(db, users):
     req = approved(db, users)
     pu.accept(db, req, users["buyer"])
-    req.vendor_record = vendor(db, sam_expires_on=date.today() - timedelta(days=1))
+    req.vendor_record = vendor(db, sam_expires_on=wf.today() - timedelta(days=1))
     probs = " ".join(pu.order_problems(db, req))
     assert "'SAM entity report', 'SAM exclusions report', 'Size and socio form'" in probs
     assert "registration expired" in probs
     assert any("new vendor" in a for a in pu.order_advice(db, req)), "W-9 / Vendor profile suggested"
-    req.vendor_record.sam_expires_on = date.today() + timedelta(days=90)
+    req.vendor_record.sam_expires_on = wf.today() + timedelta(days=90)
     for c in ("SAM entity report", "SAM exclusions report", "Size and socio form"):
         attach(db, req, c)
     probs = " ".join(pu.order_problems(db, req))
@@ -150,18 +152,23 @@ def test_vendor_vetting_documents_and_sam_expiry(db, users):
 # ------------------------------------------------------------------ steps 9-12
 
 
-@pytest.mark.parametrize(("ct", "amount", "comp", "needed"), [
-    (CostType.DIRECT, "5000.00", CompetitionType.COMPETED, True),
-    (CostType.DIRECT, "4999.99", CompetitionType.COMPETED, False),
-    (CostType.INDIRECT, "9999.99", CompetitionType.COMPETED, False),
-    (CostType.INDIRECT, "10000.00", CompetitionType.COMPETED, True),
-    (CostType.DIRECT, "50000.00", CompetitionType.SOLE_SOURCE, False),
-    (CostType.DIRECT, "50000.00", CompetitionType.EXISTING_AGREEMENT, False),
-])
+@pytest.mark.parametrize(
+    ("ct", "amount", "comp", "needed"),
+    [
+        (CostType.DIRECT, "5000.00", CompetitionType.COMPETED, True),
+        (CostType.DIRECT, "4999.99", CompetitionType.COMPETED, False),
+        (CostType.INDIRECT, "9999.99", CompetitionType.COMPETED, False),
+        (CostType.INDIRECT, "10000.00", CompetitionType.COMPETED, True),
+        (CostType.DIRECT, "50000.00", CompetitionType.SOLE_SOURCE, False),
+        (CostType.DIRECT, "50000.00", CompetitionType.EXISTING_AGREEMENT, False),
+    ],
+)
 def test_rfq_thresholds(db, users, ct, amount, comp, needed):
     req = make_request(db, users["requestor"], ct, amount=amount)
     req.competition_type = comp
-    req.sole_source_justification = "Only this vendor makes the part we need." if comp == CompetitionType.SOLE_SOURCE else ""
+    req.sole_source_justification = (
+        "Only this vendor makes the part we need." if comp == CompetitionType.SOLE_SOURCE else ""
+    )
     assert pu.rfq_required(db, req) is needed
 
 
@@ -172,10 +179,10 @@ def test_rfq_quotes_and_technical_lead_selection(db, users):
     pu.assign_rfq_number(db, req, users["buyer"])
     assert re.fullmatch(r"20\d\d-001", req.rfq_number)
     with pytest.raises(wf.WorkflowError, match="can't be due before"):
-        pu.update_rfq(db, req, users["buyer"], date.today(), date.today() - timedelta(days=1))
-    pu.update_rfq(db, req, users["buyer"], date.today() - timedelta(days=5), date.today())
-    a = pu.add_quote(db, req, users["buyer"], "Vendor A", D("7400.00"), date.today())
-    pu.add_quote(db, req, users["buyer"], "Vendor B", D("7600.00"), date.today())
+        pu.update_rfq(db, req, users["buyer"], wf.today(), wf.today() - timedelta(days=1))
+    pu.update_rfq(db, req, users["buyer"], wf.today() - timedelta(days=5), wf.today())
+    a = pu.add_quote(db, req, users["buyer"], "Vendor A", D("7400.00"), wf.today())
+    pu.add_quote(db, req, users["buyer"], "Vendor B", D("7600.00"), wf.today())
     assert pu.stage(db, req) == "Quotes in"
     with pytest.raises(wf.WorkflowError, match="Technical Lead"):
         pu.select_quote(db, req, users["buyer"], a.id, "", None)
@@ -189,8 +196,13 @@ def test_rfq_quotes_and_technical_lead_selection(db, users):
 
 
 def test_po_review_by_procurement_management_then_executed(db, users):
-    req = approved(db, users, amount="12000.00", competition_type=CompetitionType.SOLE_SOURCE,
-                   sole_source_justification="Only Framework parts fit the existing fleet of laptops.")
+    req = approved(
+        db,
+        users,
+        amount="12000.00",
+        competition_type=CompetitionType.SOLE_SOURCE,
+        sole_source_justification="Only Framework parts fit the existing fleet of laptops.",
+    )
     pu.accept(db, req, users["buyer"])
     assert pu.po_required(db, req) and not pu.rfq_required(db, req)
     pu.assign_po_number(db, req, users["buyer"])
@@ -210,11 +222,11 @@ def test_po_review_by_procurement_management_then_executed(db, users):
 
     ready_to_order(db, req)
     wf.set_status(db, req, users["buyer"], RequestStatus.ORDERED, "")
-    assert req.po_sent_on == date.today()
-    pu.record_receipt(db, req, users["requestor"], {li.id: li.quantity for li in req.lines}, date.today())
+    assert req.po_sent_on == wf.today()
+    pu.record_receipt(db, req, users["requestor"], {li.id: li.quantity for li in req.lines}, wf.today())
     assert "fully executed" in " ".join(pu.closeout_problems(db, req))
     attach(db, req, "Executed PO")
-    pu.record_po_executed(db, req, users["buyer"], date.today())
+    pu.record_po_executed(db, req, users["buyer"], wf.today())
     assert "fully executed" not in " ".join(pu.closeout_problems(db, req))
 
 
@@ -236,7 +248,7 @@ def test_receipt_goes_to_mailbox(db, users):
     ready_to_order(db, req)
     req.order_method = "Online"
     wf.set_status(db, req, users["buyer"], RequestStatus.ORDERED, "")
-    pu.record_receipt(db, req, users["requestor"], {li.id: li.quantity for li in req.lines}, date.today())
+    pu.record_receipt(db, req, users["requestor"], {li.id: li.quantity for li in req.lines}, wf.today())
     assert any(s.startswith("Received:") for s in mail_to(db, "pr@example.com"))
 
 
@@ -246,7 +258,7 @@ def test_logs_workbook_round_trips_through_pr_log_import(db, users):
     req.title = "=cmd|' /C calc'!A0"
     data = build_workbook(db)
     wb = load_workbook(io.BytesIO(data))
-    assert wb.sheetnames == ["FY27", "RFQ Log", "PO Log", "Receiving"]
+    assert wb.sheetnames == ["FY27", "RFQ Log", "PO Log", "Receiving", "Vendor register"]
     ws = wb["FY27"]
     assert [c.value for c in ws[2]] == PR_LOG_HEADERS
     assert ws["A3"].value == "007-27" and ws["C3"].value == "Requestor, Riley"
@@ -262,10 +274,58 @@ def test_pr_log_with_yearly_sheets_imports_all_and_sets_po_counter(db, users):
     wb = Workbook()
     wb.remove(wb.active)
     wb.create_sheet("Instructions").append(["How to use this log"])
-    for fy, rows in (("FY26", [["010-26", "7/10/25", "Lee, Jordan", 300, "2026-004", 300, 0, "Amazon", "LB",
-                                "Cables", None, None, "7150-300-300", "7/20/25", "Done", "Online", "", "Pritt"]]),
-                     ("FY27", [["003-27", "7/8/26", "Patel, Sam", 15000, "2027-012", 15000, 0, "CDW", "SB; WOSB",
-                                "Switches", None, None, "7150-300-300", "", "Ordered", "PO Form", "", "Pritt"]])):
+    for fy, rows in (
+        (
+            "FY26",
+            [
+                [
+                    "010-26",
+                    "7/10/25",
+                    "Lee, Jordan",
+                    300,
+                    "2026-004",
+                    300,
+                    0,
+                    "Amazon",
+                    "LB",
+                    "Cables",
+                    None,
+                    None,
+                    "7150-300-300",
+                    "7/20/25",
+                    "Done",
+                    "Online",
+                    "",
+                    "Pritt",
+                ]
+            ],
+        ),
+        (
+            "FY27",
+            [
+                [
+                    "003-27",
+                    "7/8/26",
+                    "Patel, Sam",
+                    15000,
+                    "2027-012",
+                    15000,
+                    0,
+                    "CDW",
+                    "SB; WOSB",
+                    "Switches",
+                    None,
+                    None,
+                    "7150-300-300",
+                    "",
+                    "Ordered",
+                    "PO Form",
+                    "",
+                    "Pritt",
+                ]
+            ],
+        ),
+    ):
         ws = wb.create_sheet(fy)
         ws.append(["STEPHENSON STELLAR CORPORATION"])
         ws.append(PR_LOG_HEADERS)
@@ -296,9 +356,18 @@ def test_small_business_total_counts_combined_codes(db, users):
 
 def test_procedure_settings_page(client, db, users):
     csrf = login(client, users["buyer"])
-    r = client.post("/admin/routing/procedure", data={
-        "csrf_token": csrf, "procurement_mailbox": "pr@stephensonstellar.org", "rfq_direct_threshold": "5,000",
-        "rfq_indirect_threshold": "10000", "po_threshold": "10000", "po_review_group_id": ""}, follow_redirects=False)
+    r = client.post(
+        "/admin/routing/procedure",
+        data={
+            "csrf_token": csrf,
+            "procurement_mailbox": "pr@stephensonstellar.org",
+            "rfq_direct_threshold": "5,000",
+            "rfq_indirect_threshold": "10000",
+            "po_threshold": "10000",
+            "po_review_group_id": "",
+        },
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     db.expire_all()
     s = wf.get_app_settings(db)

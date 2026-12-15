@@ -44,7 +44,7 @@ If Costpoint's Process Server can drop a scheduled export onto a file share the 
 keep the lists current:
 
 ```bash
-docker compose exec -T app sh -c '. /run/secrets/app_secrets && export PT_DATABASE_URL="postgresql+psycopg://procurement:$(cat /run/secrets/db_password)@db/procurement" && python -m app.cli import-reference projects /imports/projects.csv --apply'
+docker compose exec -T app sh -c '. /run/secrets/app_secrets && export PT_DATABASE_URL="postgresql+psycopg://pt_app:$(cat /run/secrets/db_password)@db/procurement" && python -m app.cli import-reference projects /imports/projects.csv --apply'
 ```
 
 Without `--apply`, the command only prints the changes it would make. Exit codes are:

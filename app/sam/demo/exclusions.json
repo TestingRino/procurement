@@ -1,0 +1,127 @@
+{
+ "_note": "Fictional vendors and records for demonstration only. Field names and nesting follow the GSA Entity Management and Exclusions API v4 documentation (open.gsa.gov). Dates like +200d are days from today.",
+ "excludedEntity": [
+  {
+   "exclusionDetails": {
+    "classificationType": "Firm",
+    "exclusionType": "Ineligible (Proceedings Pending)",
+    "exclusionProgram": "Reciprocal",
+    "excludingAgencyCode": "DLA",
+    "excludingAgencyName": "DEFENSE LOGISTICS AGENCY"
+   },
+   "exclusionIdentification": {
+    "ueiSAM": "DEMO00000004",
+    "cageCode": null,
+    "npi": null,
+    "prefix": null,
+    "firstName": null,
+    "middleName": null,
+    "lastName": null,
+    "suffix": null,
+    "entityName": "SUMMIT ELECTRONICS SUPPLY LLC",
+    "dnbOpenData": null
+   },
+   "exclusionActions": {
+    "listOfActions": [
+     {
+      "createDate": "03-02-2026",
+      "updateDate": "03-02-2026",
+      "activateDate": "03-02-2026",
+      "terminationDate": null,
+      "terminationType": "Indefinite",
+      "recordStatus": "Active"
+     }
+    ]
+   },
+   "exclusionPrimaryAddress": {
+    "addressLine1": "100 Example Way",
+    "addressLine2": null,
+    "city": "Springfield",
+    "stateOrProvinceCode": "XX",
+    "zipCode": "00000",
+    "zipCodePlus4": null,
+    "countryCode": "USA"
+   },
+   "exclusionSecondaryAddress": [],
+   "exclusionOtherInformation": {
+    "isFASCSAOrder": "No",
+    "additionalComments": "Fictional record for demonstration.",
+    "ctCode": null,
+    "evsInvestigationStatus": null,
+    "references": {
+     "referencesList": []
+    },
+    "moreLocations": []
+   },
+   "vesselDetails": {
+    "callSign": null,
+    "type": null,
+    "tonnage": null,
+    "grt": null,
+    "flag": null,
+    "owner": null
+   }
+  },
+  {
+   "exclusionDetails": {
+    "classificationType": "Firm",
+    "exclusionType": "Prohibition/Restriction",
+    "exclusionProgram": "Procurement",
+    "excludingAgencyCode": "GSA",
+    "excludingAgencyName": "GENERAL SERVICES ADMINISTRATION"
+   },
+   "exclusionIdentification": {
+    "ueiSAM": null,
+    "cageCode": null,
+    "npi": null,
+    "prefix": null,
+    "firstName": null,
+    "middleName": null,
+    "lastName": null,
+    "suffix": null,
+    "entityName": "GRANITE BAY SUPPLY COMPANY",
+    "dnbOpenData": null
+   },
+   "exclusionActions": {
+    "listOfActions": [
+     {
+      "createDate": "07-15-2025",
+      "updateDate": "07-15-2025",
+      "activateDate": "07-15-2025",
+      "terminationDate": null,
+      "terminationType": "Indefinite",
+      "recordStatus": "Active"
+     }
+    ]
+   },
+   "exclusionPrimaryAddress": {
+    "addressLine1": "100 Example Way",
+    "addressLine2": null,
+    "city": "Springfield",
+    "stateOrProvinceCode": "XX",
+    "zipCode": "00000",
+    "zipCodePlus4": null,
+    "countryCode": "USA"
+   },
+   "exclusionSecondaryAddress": [],
+   "exclusionOtherInformation": {
+    "isFASCSAOrder": "No",
+    "additionalComments": "Fictional record for demonstration.",
+    "ctCode": null,
+    "evsInvestigationStatus": null,
+    "references": {
+     "referencesList": []
+    },
+    "moreLocations": []
+   },
+   "vesselDetails": {
+    "callSign": null,
+    "type": null,
+    "tonnage": null,
+    "grt": null,
+    "flag": null,
+    "owner": null
+   }
+  }
+ ]
+}

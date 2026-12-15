@@ -9,3 +9,5 @@ deploy/.env
 deploy/secrets/
 deploy/tls/
 .env
+.coverage
+.coverage.*

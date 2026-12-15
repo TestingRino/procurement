@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app import workflow as wf
+from app.config import get_settings
 from app.models import (
     Account,
     ApprovalGroup,
@@ -28,12 +29,16 @@ from app.models import (
 def make_request(db, requestor, cost_type=CostType.DIRECT, amount="100.00", project=None, category="Office supplies"):
     acct = db.scalar(select(Account).where(Account.cost_type == cost_type, Account.number != "OTHER"))
     req = PurchaseRequest(
-        title="Test purchase", requestor=requestor, cost_type=cost_type, account=acct,
+        title="Test purchase",
+        requestor=requestor,
+        cost_type=cost_type,
+        account=acct,
         project=(project or db.scalar(select(Project))) if cost_type == CostType.DIRECT else None,
         location=db.scalar(select(Location).where(Location.is_remote.is_(False))),
-        need_by_date=date.today() + timedelta(days=30),
+        need_by_date=wf.today() + timedelta(days=30),
         category=db.scalar(select(PurchaseCategory).where(PurchaseCategory.name == category)),
-        competition_type=CompetitionType.COMPETED, quotes_received=2,
+        competition_type=CompetitionType.COMPETED,
+        quotes_received=2,
     )
     req.lines.append(LineItem(position=1, description="Widget", quantity=Decimal("1"), unit_price=Decimal(amount)))
     db.add(req)
@@ -94,8 +99,9 @@ def test_threshold_adds_fourth_approver(db, users):
 def test_no_self_approval_requestor_is_project_lead(db, users):
     req = make_request(db, users["projlead"])
     wf.submit(db, req, users["projlead"])
-    assert req.current_steps[0].state == StepState.SKIPPED
-    assert req.current_steps[1].state == StepState.PENDING
+    assert req.current_steps[0].state == StepState.UNASSIGNED
+    assert req.current_steps[1].state == StepState.WAITING
+    assert req.status == RequestStatus.IN_APPROVAL
 
 
 def test_requestor_in_group_cannot_approve_group_step(db, users):
@@ -216,7 +222,7 @@ def test_validation_blocks_incomplete_submit(db, users):
     [((2026, 7, 2), 7, 2027), ((2026, 6, 30), 7, 2026), ((2026, 10, 1), 10, 2027), ((2026, 3, 1), 1, 2026)],
 )
 def test_fiscal_year(when, start, fy):
-    assert wf.fiscal_year(datetime(*when, tzinfo=UTC), start) == fy
+    assert wf.fiscal_year(date(*when), start) == fy  # business dates; the evening boundary is REQ-015
 
 
 def test_pr_numbers_are_sequential_per_fiscal_year(db):
@@ -234,3 +240,58 @@ def test_routing_config_rejects_more_than_four(db, users):
     db.add(RouteRule(cost_type=CostType.DIRECT, sequence=4, kind=RouteKind.GROUP, label="Extra", group=g))
     db.flush()
     assert any("limit" in p for p in wf.validate_rules(db))
+
+
+def test_REQ_001_single_person_routing_cannot_auto_approve(db, users):
+    """Requirement REQ-001: a request is never approved without an independent approver.
+
+    Every routing rule names the requestor, so every step used to be skipped and the request
+    approved itself. Each step must now wait for an admin to assign someone else."""
+    from app.models import RouteKind, RouteRule
+
+    lead = users["projlead"]
+    for rule in db.scalars(select(RouteRule).where(RouteRule.cost_type == CostType.DIRECT)).all():
+        rule.kind, rule.user, rule.group = RouteKind.USER, lead, None
+    req = make_request(db, lead)
+    wf.submit(db, req, lead)
+    assert req.status == RequestStatus.IN_APPROVAL
+    assert req.approved_at is None
+    assert all(s.state in (StepState.UNASSIGNED, StepState.WAITING) for s in req.current_steps)
+    assert req.current_steps[0].state == StepState.UNASSIGNED
+
+
+def test_REQ_001_unassigned_self_step_can_be_reassigned_to_another_approver(db, users):
+    """Requirement REQ-001: an admin resolves the self-approval step by picking another approver."""
+    req = make_request(db, users["projlead"])
+    wf.submit(db, req, users["projlead"])
+    step = req.current_steps[0]
+    wf.reassign_step(db, req, step, users["buyer"], users["proglead"], None, "requestor is the lead")
+    assert step.state == StepState.PENDING and step.user == users["proglead"]
+
+
+def test_REQ_001_duplicate_skip_is_backed_by_a_real_approval(db, users):
+    """Requirement REQ-001: a duplicate person is skipped only because their other step stands, and
+    that earlier step is never the requestor's."""
+    p = db.scalar(select(Project))
+    p.program_lead = users["projlead"]
+    req = make_request(db, users["requestor"], project=p)
+    wf.submit(db, req, users["requestor"])
+    first, second = req.current_steps[0], req.current_steps[1]
+    assert second.state == StepState.SKIPPED
+    assert first.user == users["projlead"] and not req.is_party(first.user)
+
+
+def test_REQ_015_business_dates_are_dates_in_the_business_timezone(monkeypatch):
+    """Requirement REQ-015: a business date is the date in PT_TIMEZONE, not the UTC date, so work recorded in
+    the evening is dated that day and falls in the right fiscal year. Stored timestamps stay UTC; SQLite returns
+    them without a zone, which still means UTC."""
+    monkeypatch.setenv("PT_TIMEZONE", "America/Chicago")
+    get_settings.cache_clear()
+    evening = datetime(2026, 12, 11, 3, 30, tzinfo=UTC)  # 9:30 pm on Thursday 10 December in Chicago
+    monkeypatch.setattr(wf, "now", lambda: evening)
+    assert wf.today() == date(2026, 12, 10)
+    assert wf.local_date(datetime(2026, 12, 11, 3, 30)) == date(2026, 12, 10)  # as SQLite returns it
+    june_30_evening = datetime(2026, 7, 1, 2, 0, tzinfo=UTC)  # 9 pm on 30 June in Chicago
+    assert wf.fiscal_year(june_30_evening, 7) == 2026
+    friday_evening = datetime(2026, 12, 12, 3, 0, tzinfo=UTC)  # 9 pm on Friday 11 December in Chicago
+    assert wf.business_days_between(evening, friday_evening) == 1

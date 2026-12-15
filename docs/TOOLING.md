@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | Python base image | python:3.12.16-alpine3.24 | sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 | 2026-11-19, Docker Hub index digest (published 2026-11-05) | Dockerfile |
 | nginx image | 1.28.0-bookworm | sha256:552e7481ca93ffccd046aa658dbbed22caefbc09c66fa7cd247cbb90b8a5c609 | 2026-11-09, Docker Hub index digest | deploy/compose.yml |
-| PostgreSQL image | 16.10-bookworm | sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74 | 2026-11-10, Docker Hub index digest | deploy/.env.example (`PT_POSTGRES_IMAGE`) |
+| PostgreSQL image | 16.10-bookworm | sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74 | 2026-11-10, Docker Hub index digest | deploy/env.example (`PT_POSTGRES_IMAGE`) |
 | htmx | 2.0.10 | npm integrity sha512-kdeJe7ZVwaS6QMz/ebBIVtZdpwen6L0OQ5GOhPV9MKBb196TCZeZu4yA7ZIQsaLKv7EpXz+So7KSXNuHXhj7Cw==; file sha256 71ea67185bfa8c98c39d31717c6fce5d852370fcdfd129db4543774d3145c0de | 2026-11-09, npm registry | app/static/htmx-2.0.10.min.js |
 | actions/checkout | v7.0.1 | 3d3c42e5aac5ba805825da76410c181273ba90b1 | 2026-11-05 (ATO repo) | .github/workflows/ci.yml |
 | actions/setup-python | v7.1.0 | 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 | 2026-11-05 (ATO repo) | .github/workflows/ci.yml |
@@ -36,7 +36,7 @@ pytest 9.1.1, ruff 0.17.2.
   2026-11-10 (see the run sheet). Builds behind a TLS-inspecting proxy need the corporate CA
   passed as the `extra_ca` build secret.
 - CI runs the tests on SQLite **and** on PostgreSQL 16 (a service container with the same pinned
-  digest as `deploy/.env.example`), and checks the migrations on both (upgrade, `alembic check`,
+  digest as `deploy/env.example`), and checks the migrations on both (upgrade, `alembic check`,
   downgrade one step, upgrade again). To run the suite on PostgreSQL locally, point
   `PT_TEST_DATABASE_URL` at an empty throwaway database; each test drops and rebuilds its
   tables. The two concurrency tests only run on PostgreSQL.

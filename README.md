@@ -65,6 +65,11 @@ lets you pick a demo user (Riley Requestor, Pat ProjectLead, Frankie Finance (fi
 Bailey Buyer (procurement admin), and others). The development login is refused when
 `PT_ENV=production`.
 
+## Demo
+
+[docs/demo/README.md](docs/demo/README.md) shows the whole workflow from one `docker run`, with
+example people, requests and sample files, and no server, Entra, mail or SAM.gov key.
+
 ## Checks
 
 ```bash

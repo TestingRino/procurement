@@ -25,17 +25,29 @@ def test_staging_needs_a_real_session_secret():
 
 def test_staging_starts_without_oidc_or_database_and_warns(caplog):
     with caplog.at_level(logging.WARNING, logger="procurement.config"):
-        s = Settings(env="staging", auth_mode="oidc", session_secret=GOOD_SECRET,
-                     database_url="sqlite:////tmp/x.db", base_url="http://localhost:8080")
+        s = Settings(
+            env="staging",
+            auth_mode="oidc",
+            session_secret=GOOD_SECRET,
+            database_url="sqlite:////tmp/x.db",
+            base_url="http://localhost:8080",
+        )
     assert not s.oidc_configured and s.secure_cookies
     assert "No sign-in method is configured" in caplog.text and "PT_BASE_URL" in caplog.text
 
 
 def test_production_rules_unchanged():
     with pytest.raises(ValueError, match="PostgreSQL"):
-        Settings(env="production", auth_mode="oidc", session_secret=GOOD_SECRET, base_url="https://x",
-                 oidc_authority="https://login.microsoftonline.us/t/v2.0", oidc_client_id="id",
-                 oidc_client_secret="s", database_url="sqlite:///x.db")
+        Settings(
+            env="production",
+            auth_mode="oidc",
+            session_secret=GOOD_SECRET,
+            base_url="https://x",
+            oidc_authority="https://login.microsoftonline.us/t/v2.0",
+            oidc_client_id="id",
+            oidc_client_secret="s",
+            database_url="sqlite:///x.db",
+        )
 
 
 @pytest.fixture()
@@ -73,8 +85,12 @@ def test_set_buyer_never_redirects_offsite(client, db, users):
     approve_all(db, req, users)
     db.commit()
     csrf = login(client, users["buyer"])
-    r = client.post(f"/admin/requests/{req.id}/buyer", data={"csrf_token": csrf, "buyer_id": "me"},
-                    headers={"referer": "https://evil.example/phish"}, follow_redirects=False)
+    r = client.post(
+        f"/admin/requests/{req.id}/buyer",
+        data={"csrf_token": csrf, "buyer_id": "me"},
+        headers={"referer": "https://evil.example/phish"},
+        follow_redirects=False,
+    )
     assert r.headers["location"] == f"/requests/{req.id}"
 
 
@@ -106,5 +122,19 @@ def test_demo_data_loads_once_and_shows(client, db):
 def test_demo_data_refused_in_production(monkeypatch):
     from app import cli
 
-    monkeypatch.setattr(cli, "get_settings", lambda: Settings(env="development").model_copy(update={"env": "production"}))
+    monkeypatch.setattr(
+        cli, "get_settings", lambda: Settings(env="development").model_copy(update={"env": "production"})
+    )
     assert cli.main(["demo-data"]) == 2
+
+
+def test_REQ_015_staging_and_production_name_the_business_timezone(monkeypatch):
+    """Requirement REQ-015: outside development the deployment must say which timezone business dates are in;
+    development defaults to the organization's zone."""
+    monkeypatch.delenv("PT_TIMEZONE", raising=False)
+    with pytest.raises(ValueError, match="PT_TIMEZONE is required"):
+        Settings(env="staging", auth_mode="oidc", session_secret=GOOD_SECRET)
+    with pytest.raises(ValueError, match="not a timezone"):
+        Settings(env="staging", auth_mode="oidc", session_secret=GOOD_SECRET, timezone="Central")
+    assert Settings(env="staging", auth_mode="oidc", session_secret=GOOD_SECRET, timezone="America/Chicago")
+    assert Settings(env="development").timezone == "America/Chicago"

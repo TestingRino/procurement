@@ -1,5 +1,5 @@
-"""Sign-in: Microsoft Entra ID (OIDC), local email + password accounts for testing
-(PT_LOCAL_AUTH, development/staging only), and a development-only pick-a-user login.
+"""Sign-in: Microsoft Entra ID (OIDC), local email + password accounts (PT_LOCAL_AUTH: development
+and staging, or production with PT_REQUIRE_ENTRA=false), and a development-only pick-a-user login.
 
 For Entra users, admin roles come from Entra app roles in the ID token ("roles" claim), so who is
 an admin is managed in Entra (Enterprise applications → Users and groups), not in this app.
@@ -54,17 +54,43 @@ def map_roles(token_roles: list[str], s: Settings) -> str:
     return ",".join(roles)
 
 
+def check_tenant(claims: dict, s: Settings) -> None:
+    """Accept a token only from the tenant this deployment is configured for (REQ-009)."""
+    tid = str(claims.get("tid") or "").lower()
+    if not s.oidc_tenant_id or tid != s.oidc_tenant_id:
+        log.warning("sign-in refused: token tenant %r is not the configured tenant", tid)
+        raise HTTPException(status_code=403, detail="Your account is not in this organization's Microsoft tenant.")
+
+
 def upsert_user(db: Session, oid: str, email: str, name: str, roles: str) -> User:
+    """Find the person by their Entra object id; the first sign-in of a pre-created account links it by
+    email (audited). Later sign-ins never change who an account is: the email only follows the tenant
+    when no other account already has it."""
+    from app.workflow import audit
+
     email = email.strip().lower()
     user = db.scalar(select(User).where(User.oid == oid))
     if user is None:
         # An admin may have pre-created this person (e.g. as a project lead) by email.
         user = db.scalar(select(User).where(func.lower(User.email) == email, User.oid.is_(None)))
+        if user is not None:
+            audit(
+                db, None, user, "account_linked", f"Pre-created account {user.email} linked to Entra id {oid}", oid=oid
+            )
     if user is None:
+        if db.scalar(select(User.id).where(func.lower(User.email) == email)):
+            log.warning("sign-in refused: %r already belongs to an account with a different Entra id", email)
+            raise HTTPException(status_code=403, detail="This email already belongs to a different account.")
         user = User(oid=oid, email=email, display_name=name or email)
         db.add(user)
+    elif user.email != email:
+        taken = db.scalar(select(User.id).where(func.lower(User.email) == email, User.id != user.id))
+        if taken is None:
+            audit(db, None, user, "email_changed", f"Email changed from {user.email} to {email} (from Entra)")
+            user.email = email
+        else:
+            log.warning("sign-in email for account %s matches another account; email left unchanged", user.id)
     user.oid = oid
-    user.email = email
     user.display_name = name or user.display_name
     user.roles = roles
     user.last_login_at = datetime.now(UTC)
@@ -111,8 +137,11 @@ async def login(request: Request):  # type: ignore[no-untyped-def]
         return render(request, "login.html", user=None, sso=s.oidc_configured, error="")
     if not s.oidc_configured:
         # Nothing configured yet: fail closed, nobody can sign in.
-        raise HTTPException(status_code=503, detail="Sign-in isn't configured on this deployment yet. "
-                            "An administrator needs to add the Entra ID settings or turn on local accounts.")
+        raise HTTPException(
+            status_code=503,
+            detail="Sign-in isn't configured on this deployment yet. "
+            "An administrator needs to add the Entra ID settings or turn on local accounts.",
+        )
     return await oauth_client().authorize_redirect(request, s.base_url.rstrip("/") + "/auth/callback")
 
 
@@ -148,17 +177,30 @@ async def login_local(request: Request, db: Session = Depends(get_db)):  # type:
     if user is None or locked or not ok or not user.is_active:
         # Failed sign-ins go to the application log (for the SIEM); never the password, and the address
         # is quoted so a crafted value can't forge log lines.
-        why = ("unknown account" if user is None else "account locked" if locked
-               else "inactive account" if ok and not user.is_active else "wrong password")
-        log.warning("failed sign-in for %r from %s: %s", email[:100],
-                    request.client.host if request.client else "?", why)
+        why = (
+            "unknown account"
+            if user is None
+            else "account locked"
+            if locked
+            else "inactive account"
+            if ok and not user.is_active
+            else "wrong password"
+        )
+        log.warning(
+            "failed sign-in for %r from %s: %s", email[:100], request.client.host if request.client else "?", why
+        )
         if user is not None and not locked and not ok:
             user.failed_logins += 1
             if user.failed_logins >= s.login_max_failures:
                 user.locked_until = now + timedelta(minutes=s.login_lockout_minutes)
                 user.failed_logins = 0
-                audit(db, None, None, "login_locked", f"{user.email} locked for {s.login_lockout_minutes} minutes "
-                      "after repeated wrong passwords")
+                audit(
+                    db,
+                    None,
+                    None,
+                    "login_locked",
+                    f"{user.email} locked for {s.login_lockout_minutes} minutes after repeated wrong passwords",
+                )
             db.commit()
         msg = "Email or password is incorrect, or the account is locked. Try again in a few minutes, or ask an admin."
         return render(request, "login.html", 401, user=None, sso=s.oidc_configured, error=msg, email=email)
@@ -184,7 +226,14 @@ def set_local_password(db: Session, user: User, password: str, *, actor: User | 
     user.failed_logins = 0
     user.locked_until = None
     who = "by an admin (temporary)" if temporary else "by the user"
-    audit(db, None, actor, "password_set", f"Local password for {user.email} set {who}")
+    audit(
+        db,
+        None,
+        actor,
+        "password_set",
+        f"Local password for {user.email} set {who}",
+        target_user_id=user.id,  # the account, by id: email can change (REQ-006)
+    )
     return []
 
 
@@ -197,6 +246,7 @@ async def auth_callback(request: Request, db: Session = Depends(get_db)):  # typ
     claims = token.get("userinfo") or {}
     oid = claims.get("oid")
     email = claims.get("preferred_username") or claims.get("email") or ""
+    check_tenant(claims, s)
     if not oid or not email:
         raise HTTPException(status_code=400, detail="Sign-in token is missing oid/email claims.")
     user = upsert_user(db, oid, email, claims.get("name", ""), map_roles(claims.get("roles", []), s))

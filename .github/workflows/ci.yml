@@ -9,7 +9,7 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     # Production runs on PostgreSQL, so the tests and migrations run on it too (the same image digest as
-    # deploy/.env.example). SQLite is kept for the quick local path developers use.
+    # deploy/env.example). SQLite is kept for the quick local path developers use.
     services:
       postgres:
         image: postgres:16.10-bookworm@sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74
@@ -96,7 +96,7 @@ jobs:
           trivy --severity HIGH --ignore-unfixed || echo "::warning::HIGH vulnerabilities in the image: see docs/TOOLING.md before releasing"
       - name: Start the image the way staging does
         run: >-
-          docker run -d --name pt -p 8080:8080 -e PORT=8080 -e PT_ENV=staging -e PT_LOCAL_AUTH=true
+          docker run -d --name pt -p 8080:8080 -e PORT=8080 -e PT_ENV=staging -e PT_TIMEZONE=America/Chicago -e PT_LOCAL_AUTH=true
           -e PT_SEED_ON_START=true -e PT_SEED_DEMO_USERS=true -e PT_SEED_DEMO_DATA=true -e PT_RUN_MAILER=true
           -e WEB_CONCURRENCY=1 procurement-tracker:ci
       - name: Wait for it to answer

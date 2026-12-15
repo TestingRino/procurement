@@ -48,7 +48,7 @@ from app.models import (
     User,
     Vendor,
 )
-from app.workflow import audit
+from app.workflow import audit, today
 
 PLACEHOLDER_DOMAIN = "imported.invalid"
 
@@ -75,15 +75,48 @@ PRLOG_COLUMNS: dict[str, list[str]] = {
 }
 # Header names used when several yearly sheets (FY23, FY24, ...) are combined into one table.
 CANONICAL_HEADERS = {
-    "pr_number": "PR NO.", "pr_date": "PR DATE", "requestor": "REQUESTOR (LAST NAME, FIRST NAME)",
-    "pr_total": "PR TOTAL", "po_number": "PO NO.", "final_amount": "FINAL ORDER AMOUNT", "vendor": "VENDOR",
-    "business_size": "BUSINESS SIZE CLASSIFICATION", "description": "DESCRIPTION", "program": "PROGRAM NAME",
-    "project": "PROJECT NO.", "account": "ACCOUNT NO.", "received": "ORDER RECEIVED DATE(S)",
-    "notes": "STATUS/NOTES", "method": "METHOD ORDERED BY", "confirmation": "CONFIRMATION NO.",
-    "processed_by": "PROCESSED BY (PROCUREMENT REP LAST NAME)", "program_ref": "PROGRAM PR REFERENCE NO.",
+    "pr_number": "PR NO.",
+    "pr_date": "PR DATE",
+    "requestor": "REQUESTOR (LAST NAME, FIRST NAME)",
+    "pr_total": "PR TOTAL",
+    "po_number": "PO NO.",
+    "final_amount": "FINAL ORDER AMOUNT",
+    "vendor": "VENDOR",
+    "business_size": "BUSINESS SIZE CLASSIFICATION",
+    "description": "DESCRIPTION",
+    "program": "PROGRAM NAME",
+    "project": "PROJECT NO.",
+    "account": "ACCOUNT NO.",
+    "received": "ORDER RECEIVED DATE(S)",
+    "notes": "STATUS/NOTES",
+    "method": "METHOD ORDERED BY",
+    "confirmation": "CONFIRMATION NO.",
+    "processed_by": "PROCESSED BY (PROCUREMENT REP LAST NAME)",
+    "program_ref": "PROGRAM PR REFERENCE NO.",
     "sheet": "SHEET",
 }
 PO_NUMBER_RE = re.compile(r"^(\d{4})-(\d{3})$")
+MAX_UNPACKED_BYTES = 150 * 1024 * 1024  # an .xlsx is a zip: refuse one that expands past this
+MAX_FORM_PICTURES = 40
+MAX_FORM_PICTURE_TOTAL_BYTES = 20 * 1024 * 1024
+
+
+def check_workbook_size(data: bytes) -> None:
+    """Refuse an oversize or zip-bomb workbook before it is parsed (REQ-002)."""
+    import zipfile
+
+    from app.config import get_settings
+
+    limit = get_settings().upload_max_bytes
+    if len(data) > limit:
+        raise ImportFileError(f"This file is larger than the {limit // (1024 * 1024)} MB upload limit.")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            unpacked = sum(i.file_size for i in z.infolist())
+    except zipfile.BadZipFile:
+        return  # not a zip: the workbook loader reports it
+    if unpacked > MAX_UNPACKED_BYTES:
+        raise ImportFileError("This workbook expands to more data than the importer accepts.")
 
 
 def read_pr_log(filename: str, data: bytes) -> list[list[str]]:
@@ -95,6 +128,7 @@ def read_pr_log(filename: str, data: bytes) -> list[list[str]]:
 
     from app.importer import _cell
 
+    check_workbook_size(data)
     try:
         wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as e:  # openpyxl raises many types for corrupt files
@@ -110,13 +144,18 @@ def read_pr_log(filename: str, data: bytes) -> list[list[str]]:
         except ImportFileError:
             continue  # not a PR Log sheet (e.g. instructions)
         found_any = True
-        for r in rows[hdr + 1:]:
-            out.append([ws.title if f == "sheet" else (r[cols[f]] if f in cols and cols[f] < len(r) else "")
-                        for f in fields])
+        for r in rows[hdr + 1 :]:
+            out.append(
+                [ws.title if f == "sheet" else (r[cols[f]] if f in cols and cols[f] < len(r) else "") for f in fields]
+            )
     wb.close()
     if not found_any:
-        raise ImportFileError("No sheet in this workbook has the PR Log headings ('PR NO.', 'PR TOTAL', 'DESCRIPTION').")
+        raise ImportFileError(
+            "No sheet in this workbook has the PR Log headings ('PR NO.', 'PR TOTAL', 'DESCRIPTION')."
+        )
     return out
+
+
 PREFIX_FIELDS = {"business_size"}
 ACCOUNT_RE = re.compile(r"\b(\d{4}-\d{3,4}-[\dX]{3})\b")
 
@@ -207,7 +246,10 @@ def _header(rows: list[list[str]]) -> tuple[int, dict[str, int]]:
         found: dict[str, int] = {}
         for fld, names in PRLOG_COLUMNS.items():
             for alias in names:
-                idx = next((j for j, h in enumerate(normed) if (h.startswith(alias) if fld in PREFIX_FIELDS else h == alias)), None)
+                idx = next(
+                    (j for j, h in enumerate(normed) if (h.startswith(alias) if fld in PREFIX_FIELDS else h == alias)),
+                    None,
+                )
                 if idx is not None:
                     found[fld] = idx
                     break
@@ -230,7 +272,7 @@ def plan_pr_log(db: Session, rows: list[list[str]], *, close_completed: bool = T
         i = cols.get(f)
         return r[i].strip() if i is not None and i < len(r) else ""
 
-    for n, r in enumerate(rows[hdr + 1:], start=hdr + 2):
+    for n, r in enumerate(rows[hdr + 1 :], start=hdr + 2):
         pr, desc = get(r, "pr_number"), get(r, "description")
         if not pr and not desc:
             continue
@@ -263,8 +305,9 @@ def plan_pr_log(db: Session, rows: list[list[str]], *, close_completed: bool = T
         vend = get(r, "vendor")
         if vend and _norm(vend) not in ctx.vendors:
             details.append(f"Vendor '{vend}' will be added to the vendor list (needs a SAM check before new orders).")
-        status = _status_for(get(r, "received"), get(r, "po_number"), get(r, "final_amount"), close_completed,
-                             get(r, "notes"))
+        status = _status_for(
+            get(r, "received"), get(r, "po_number"), get(r, "final_amount"), close_completed, get(r, "notes")
+        )
         details.insert(0, f"{status.value}, total ${total:,.2f}")
         if get(r, "pr_date") and parse_date(get(r, "pr_date")) is None:
             details.append(f"PR DATE '{get(r, 'pr_date')}' not understood; today's date will be used.")
@@ -306,13 +349,14 @@ def _placeholder_user(db: Session, raw: str) -> User:
     return u
 
 
-def apply_pr_log(db: Session, rows: list[list[str]], admin: User, filename: str, *,
-                 close_completed: bool = True) -> ImportPlan:
+def apply_pr_log(
+    db: Session, rows: list[list[str]], admin: User, filename: str, *, close_completed: bool = True
+) -> ImportPlan:
     plan = plan_pr_log(db, rows, close_completed=close_completed)
     hdr, cols = _header(rows)
     ctx = _context(db)
     by_pr = {}
-    for r in rows[hdr + 1:]:
+    for r in rows[hdr + 1 :]:
         i = cols["pr_number"]
         if i < len(r) and r[i].strip():
             by_pr.setdefault(r[i].strip(), r)
@@ -338,8 +382,12 @@ def apply_pr_log(db: Session, rows: list[list[str]], admin: User, filename: str,
         if get(r, "project"):
             project = ctx.projects.get(get(r, "project"))
             if project is None:
-                project = Project(number=get(r, "project"), name=get(r, "program") or get(r, "project"),
-                                  program_name=get(r, "program"), is_active=False)
+                project = Project(
+                    number=get(r, "project"),
+                    name=get(r, "program") or get(r, "project"),
+                    program_name=get(r, "program"),
+                    is_active=False,
+                )
                 db.add(project)
                 ctx.projects[project.number] = project
         account = None
@@ -367,10 +415,11 @@ def apply_pr_log(db: Session, rows: list[list[str]], admin: User, filename: str,
 
         total = parse_amount(get(r, "pr_total")) or Decimal("0")
         final = parse_amount(get(r, "final_amount"))
-        pr_date = parse_date(get(r, "pr_date")) or datetime.now(UTC).date()
+        pr_date = parse_date(get(r, "pr_date")) or today()
         received = parse_dates(get(r, "received"))
-        status = _status_for(get(r, "received"), get(r, "po_number"), get(r, "final_amount"), close_completed,
-                             get(r, "notes"))
+        status = _status_for(
+            get(r, "received"), get(r, "po_number"), get(r, "final_amount"), close_completed, get(r, "notes")
+        )
         buyer = None
         pb = get(r, "processed_by")
         if pb:
@@ -379,25 +428,54 @@ def apply_pr_log(db: Session, rows: list[list[str]], admin: User, filename: str,
 
         submitted = datetime(pr_date.year, pr_date.month, pr_date.day, tzinfo=UTC)
         req = PurchaseRequest(
-            pr_number=c.number, title=(get(r, "description") or "(imported PR)")[:200], requestor=requestor,
-            status=status, cost_type=cost_type, project=project, account=account,
-            approval_round=0, approved_basis_total=total, round_basis_total=total,
-            po_number=get(r, "po_number")[:100], final_order_amount=final, vendor=vname[:200], vendor_record=vendor,
-            business_size=size or (vendor.business_size if vendor else ""), order_method=get(r, "method")[:100],
-            confirmation_number=get(r, "confirmation")[:100], received_dates=get(r, "received")[:200], buyer=buyer,
-            submitted_at=submitted, approved_at=submitted, imported_from=filename[:200],
+            pr_number=c.number,
+            title=(get(r, "description") or "(imported PR)")[:200],
+            requestor=requestor,
+            status=status,
+            cost_type=cost_type,
+            project=project,
+            account=account,
+            approval_round=0,
+            approved_basis_total=total,
+            round_basis_total=total,
+            po_number=get(r, "po_number")[:100],
+            final_order_amount=final,
+            vendor=vname[:200],
+            vendor_record=vendor,
+            business_size=size or (vendor.business_size if vendor else ""),
+            order_method=get(r, "method")[:100],
+            confirmation_number=get(r, "confirmation")[:100],
+            received_dates=get(r, "received")[:200],
+            buyer=buyer,
+            submitted_at=submitted,
+            approved_at=submitted,
+            imported_from=filename[:200],
             special_instructions=f"Imported from the PR Log ({filename}). Approvals were recorded outside the tracker.",
         )
-        req.lines.append(LineItem(position=1, description=get(r, "description") or "(imported PR)",
-                                  quantity=Decimal("1"), unit_of_measure="LOT", unit_price=total))
+        req.lines.append(
+            LineItem(
+                position=1,
+                description=get(r, "description") or "(imported PR)",
+                quantity=Decimal("1"),
+                unit_of_measure="LOT",
+                unit_price=total,
+            )
+        )
         if status in (RequestStatus.ORDERED, RequestStatus.RECEIVED, RequestStatus.CLOSED):
             req.ordered_at = submitted
         if received:
             when = received[-1]
             req.received_at = datetime(when.year, when.month, when.day, tzinfo=UTC)
-            req.receipts.append(Receipt(line=req.lines[0], quantity=Decimal("1"), received_on=when,
-                                        recorded_by_id=admin.id, note=f"Received date(s) from PR Log: {get(r, 'received')}",
-                                        on_behalf_reason="Imported from PR Log history"))
+            req.receipts.append(
+                Receipt(
+                    line=req.lines[0],
+                    quantity=Decimal("1"),
+                    received_on=when,
+                    recorded_by_id=admin.id,
+                    note=f"Received date(s) from PR Log: {get(r, 'received')}",
+                    on_behalf_reason="Imported from PR Log history",
+                )
+            )
         if status == RequestStatus.CLOSED:
             req.closed_at = req.received_at
         db.add(req)
@@ -412,8 +490,14 @@ def apply_pr_log(db: Session, rows: list[list[str]], admin: User, filename: str,
         body = " | ".join(b for b in note_bits if b)
         if body:
             db.add(Note(request_id=req.id, author_id=admin.id, body=f"[PR Log] {body}"))
-        audit(db, req, admin, "imported", f"Imported from PR Log {filename}, row {c.row}",
-              row={rows[hdr][i]: (r[i] if i < len(r) else "") for i in range(len(rows[hdr]))})
+        audit(
+            db,
+            req,
+            admin,
+            "imported",
+            f"Imported from PR Log {filename}, row {c.row}",
+            row={rows[hdr][i]: (r[i] if i < len(r) else "") for i in range(len(rows[hdr]))},
+        )
         m = re.match(r"(\d+)-(\d{2})$", c.number)
         if m:
             fy = 2000 + int(m[2])
@@ -436,8 +520,13 @@ def apply_pr_log(db: Session, rows: list[list[str]], admin: User, filename: str,
         elif counter.next_value <= seq:
             counter.next_value = seq + 1
     db.flush()
-    audit(db, None, admin, "pr_log_imported", f"PR Log {filename}: {plan.count('add')} imported, "
-          f"{plan.count('skip')} skipped")
+    audit(
+        db,
+        None,
+        admin,
+        "pr_log_imported",
+        f"PR Log {filename}: {plan.count('add')} imported, {plan.count('skip')} skipped",
+    )
     return plan
 
 
@@ -450,6 +539,7 @@ def draft_from_pr_form(db: Session, data: bytes, filename: str, user: User) -> t
         raise ImportFileError("Upload the filled-in PR Request Form as an .xlsx file.")
     from openpyxl import load_workbook
 
+    check_workbook_size(data)
     try:
         wb = load_workbook(io.BytesIO(data), data_only=True)
     except Exception as e:  # corrupt or not really xlsx
@@ -470,8 +560,9 @@ def draft_from_pr_form(db: Session, data: bytes, filename: str, user: User) -> t
     if header_row is None:
         raise ImportFileError("Couldn't find the line-item table ('Item Description' column) on the form.")
     notes: list[str] = []
-    req = PurchaseRequest(requestor=user, title="", cost_type=CostType.INDIRECT, status=RequestStatus.DRAFT,
-                          imported_from=filename[:200])
+    req = PurchaseRequest(
+        requestor=user, title="", cost_type=CostType.INDIRECT, status=RequestStatus.DRAFT, imported_from=filename[:200]
+    )
     accounts = {a.number: a for a in db.scalars(select(Account).where(Account.is_active.is_(True))).all()}
     projects = {p.number: p for p in db.scalars(select(Project).where(Project.is_active.is_(True))).all()}
     locations = db.scalars(select(Location).where(Location.is_active.is_(True))).all()
@@ -487,8 +578,15 @@ def draft_from_pr_form(db: Session, data: bytes, filename: str, user: User) -> t
             pos += 1
             qty = parse_amount(cell(f"K{row}")) or Decimal("1")
             price = parse_amount(cell(f"L{row}")) or Decimal("0")
-            li = LineItem(position=pos, description=desc, part_number=cell(f"C{row}")[:200],
-                          vendor=cell(f"D{row}")[:200], quantity=qty, unit_of_measure="EA", unit_price=price)
+            li = LineItem(
+                position=pos,
+                description=desc,
+                part_number=cell(f"C{row}")[:200],
+                vendor=cell(f"D{row}")[:200],
+                quantity=qty,
+                unit_of_measure="EA",
+                unit_price=price,
+            )
             if support is not None:
                 for srow in support.iter_rows(min_row=2):
                     if srow and str(srow[0].value).strip() == cell(f"A{row}"):
@@ -505,8 +603,19 @@ def draft_from_pr_form(db: Session, data: bytes, filename: str, user: User) -> t
                 req.deliver_to_poc = cell(f"E{row}")[:200]
                 req.technical_poc = cell(f"G{row}")[:200]
                 loc_txt = cell(f"F{row}").lower()
-                req.location = next((loc for loc in locations if loc_txt and (loc.name.lower() in loc_txt
-                                     or loc_txt in loc.name.lower() or ("remote" in loc_txt and loc.is_remote))), None)
+                req.location = next(
+                    (
+                        loc
+                        for loc in locations
+                        if loc_txt
+                        and (
+                            loc.name.lower() in loc_txt
+                            or loc_txt in loc.name.lower()
+                            or ("remote" in loc_txt and loc.is_remote)
+                        )
+                    ),
+                    None,
+                )
                 ind, proj, dacct = cell(f"H{row}"), cell(f"I{row}"), cell(f"J{row}")
                 if proj or dacct:
                     req.cost_type = CostType.DIRECT
@@ -524,6 +633,7 @@ def draft_from_pr_form(db: Session, data: bytes, filename: str, user: User) -> t
         row += 1
     if not req.lines:
         raise ImportFileError("The form has no line items filled in.")
+    pictures = _form_pictures(data, support)  # may refuse an oversize set; do it before anything is saved
     for r in range(row, row + 6):
         label = cell(f"I{r}").lower()
         if "shipping" in label:
@@ -540,9 +650,15 @@ def draft_from_pr_form(db: Session, data: bytes, filename: str, user: User) -> t
     audit(db, req, user, "created", f"Draft created from Excel PR form {filename}", lines=len(req.lines))
     # HR step 2 uploads the Excel portion with the request: keep the original form as a file, and
     # each item's picture from the Supporting Detail sheet as a photo on that line.
-    _store(db, req, user, data, Path(filename).name[:200] or "PR form.xlsx", "Excel PR form",
-           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    pictures = _form_pictures(data, support)
+    _store(
+        db,
+        req,
+        user,
+        data,
+        Path(filename).name[:200] or "PR form.xlsx",
+        "Excel PR form",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
     added = 0
     for li, item in zip(req.lines, item_numbers, strict=True):
         for n, (img, ext) in enumerate(pictures.get(item, []), start=1):
@@ -577,6 +693,7 @@ def _form_pictures(data: bytes, support) -> dict[str, list[tuple[bytes, str]]]: 
     from defusedxml import ElementTree as ET  # noqa: N817  (rejects entity tricks in uploaded files)
 
     out: dict[str, list[tuple[bytes, str]]] = {}
+    count = total = 0
     if support is None:
         return out
 
@@ -597,8 +714,14 @@ def _form_pictures(data: bytes, support) -> dict[str, list[tuple[bytes, str]]]: 
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             wb = ET.fromstring(z.read("xl/workbook.xml"))
             wb_rels = rels(z, "xl/workbook.xml")
-            sheet_part = next((wb_rels.get(sh.get(f"{{{_NS['r']}}}id", ""), "")
-                               for sh in wb.findall("main:sheets/main:sheet", _NS) if sh.get("name") == support.title), "")
+            sheet_part = next(
+                (
+                    wb_rels.get(sh.get(f"{{{_NS['r']}}}id", ""), "")
+                    for sh in wb.findall("main:sheets/main:sheet", _NS)
+                    if sh.get("name") == support.title
+                ),
+                "",
+            )
             for drawing in rels(z, sheet_part).values():
                 if "/drawings/" not in drawing or drawing not in z.namelist():
                     continue
@@ -612,9 +735,23 @@ def _form_pictures(data: bytes, support) -> dict[str, list[tuple[bytes, str]]]: 
                     media = d_rels.get(blip.get(f"{{{_NS['r']}}}embed", ""), "")
                     if media not in z.namelist() or z.getinfo(media).file_size > MAX_PICTURE_BYTES:
                         continue
+                    count += 1
+                    total += z.getinfo(media).file_size
+                    if count > MAX_FORM_PICTURES or total > MAX_FORM_PICTURE_TOTAL_BYTES:
+                        raise ImportFileError(
+                            f"The form has too many or too large pictures (at most {MAX_FORM_PICTURES}, "
+                            f"{MAX_FORM_PICTURE_TOTAL_BYTES // (1024 * 1024)} MB in total). Remove some and retry."
+                        )
                     img = z.read(media)
-                    ext = ("png" if img.startswith(b"\x89PNG") else "jpeg" if img.startswith(b"\xff\xd8\xff")
-                           else "gif" if img[:6] in (b"GIF87a", b"GIF89a") else "")
+                    ext = (
+                        "png"
+                        if img.startswith(b"\x89PNG")
+                        else "jpeg"
+                        if img.startswith(b"\xff\xd8\xff")
+                        else "gif"
+                        if img[:6] in (b"GIF87a", b"GIF89a")
+                        else ""
+                    )
                     if not ext:
                         continue
                     item = str(support.cell(row=int(row_el.text) + 1, column=1).value or "").strip()
@@ -624,13 +761,31 @@ def _form_pictures(data: bytes, support) -> dict[str, list[tuple[bytes, str]]]: 
     return out
 
 
-def _store(db: Session, req: PurchaseRequest, user: User, data: bytes, name: str, category: str,
-           content_type: str, line: LineItem | None = None) -> None:
+def _store(
+    db: Session,
+    req: PurchaseRequest,
+    user: User,
+    data: bytes,
+    name: str,
+    category: str,
+    content_type: str,
+    line: LineItem | None = None,
+) -> None:
     from app.models import Attachment
     from app.storage import save_bytes
 
     key, size, sha = save_bytes(data)
-    db.add(Attachment(request_id=req.id, line_item_id=line.id if line else None, category=category,
-                      filename=name, content_type=content_type, size_bytes=size, sha256=sha, storage_key=key,
-                      uploaded_by_id=user.id))
+    db.add(
+        Attachment(
+            request_id=req.id,
+            line_item_id=line.id if line else None,
+            category=category,
+            filename=name,
+            content_type=content_type,
+            size_bytes=size,
+            sha256=sha,
+            storage_key=key,
+            uploaded_by_id=user.id,
+        )
+    )
     audit(db, req, user, "file_uploaded", f"Uploaded {name} ({category}) from the Excel PR form", sha256=sha, size=size)

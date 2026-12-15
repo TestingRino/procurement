@@ -106,6 +106,16 @@ Rep's initials. The **Procurement** panel on each request walks the Rep through 
    have passed), the exclusion check date (within 30 days), and business size and socio-economic
    codes (several allowed, e.g. "SB; WOSB"). For a vendor not bought from before, the panel also
    suggests a **W-9** and **Vendor Profile form** (recommended, not required).
+
+   **The vendor register.** When SAM.gov checks are set up (an API key), Admin → Vendors →
+   **Check SAM.gov** looks the vendor up and fills in the expiration date, the exclusion mark, the
+   check date and, when blank, the UEI and CAGE. It records a result with reasons: **Clear**,
+   **Review** (for example the registration expires within 30 days, or a listed CAGE differs from
+   SAM.gov) or **Flag** (for example an active exclusion or an expired registration). Every check
+   is kept with the files SAM.gov returned, under the vendor's **History**. Changing a vendor's UEI or CAGE clears its result and check date, so it is checked again before an order. The worker re-checks
+   vendors about every 25 days, within a daily limit (both set on the Vendors page). A failed
+   lookup does not count as a check. The result prompts a person: it does not decide whether
+   a vendor is eligible. The two SAM reports are still attached to each request.
 3. **RFQ (steps 9-10).** Needed when **Direct is $5,000 or more** or **Indirect is $10,000 or
    more**, unless a sole-source / brand-name justification was given or it's bought on an
    existing agreement. **Get RFQ number** gives the next number (e.g. `2027-002`); record the
@@ -125,9 +135,17 @@ All the thresholds and the review group are under Admin → Routing → Procurem
 A request can't be marked **Ordered** until the order checklist is complete:
 
 - It has been accepted (has a PR number).
-- The vendor is chosen from the vendor list, is not excluded, was checked in SAM.gov within
-  30 days, has an unexpired SAM registration and a business size, and the three vetting
-  documents are attached.
+- The vendor is chosen from the vendor list, is active, was checked in SAM.gov within 30 days,
+  has a SAM registration expiration date and a business size, and the three vetting documents
+  are attached.
+- **SAM.gov results (override with a reason).** The vendor is not marked excluded, its
+  registration has not expired, and its latest SAM.gov result is not Flag or Review. A buyer can
+  still order despite a Flag or Review: in "Move to: Ordered", tick **order despite the SAM.gov
+  results** and give a reason. The override and its reason go in the request's history. During
+  the pilot the same override also covers a vendor marked excluded or with an expired
+  registration; when the pilot ends (`PT_PILOT_ORDER_OVERRIDE=false`), those can't be ordered
+  from at all. No other check can be overridden. An exclusion has legal consequences (FAR 9.405
+  and clause 52.209-6): settle it with the contracts lead before using the override.
 - If an RFQ is needed: RFQ number, date sent, RFQ attached, quotes recorded, selected quote and
   the Technical Lead who confirmed it.
 - If a PO is needed: PO number and the draft PO approved by Procurement Management. Otherwise the
@@ -200,7 +218,8 @@ Admins (Procurement and Finance) can:
   groups, routing and settings;
 - import projects and accounts from Deltek Costpoint;
 - export the logs: **Export logs (Excel)** gives the PR Log (one sheet per fiscal year, same
-  headings as the old log), RFQ Log, PO Log and Receiving list; the PR Log is also available as CSV;
+  headings as the old log), RFQ Log, PO Log, Receiving list and Vendor register (each vendor's
+  SAM.gov status); the PR Log is also available as CSV;
 - download the **audit file**: a ZIP with a summary, full history, every file, and a SHA-256
   manifest.
 
@@ -281,7 +300,7 @@ How each step of the HR Procurement procedure is done in the tracker.
 | 5 | Procurement shared mailbox told when all approvals are in | "Approved, ready for Procurement" to the shared mailbox (Admin → Routing → Procurement procedure) |
 | 6 | Rep checks the PR, assigns the PR number, completes the PR Log | **Accept** (or Return) on the request; the PR Log is built from the request |
 | 7 | PR number and Rep's initials in the PR Tracker | Admin → PR Tracker, with stage and initials |
-| 8 | Vendor due diligence: 2 SAM reports, Size and Socio form; W-9 and Vendor Profile for new vendors | Vetting step: required attachments, SAM expiry and exclusion dates, size/socio codes; W-9/profile suggested for new vendors |
+| 8 | Vendor due diligence: 2 SAM reports, Size and Socio form; W-9 and Vendor Profile for new vendors | Vetting step: required attachments, SAM expiry and exclusion dates, size/socio codes; W-9/profile suggested for new vendors. Vendor register: SAM.gov checks on demand and every 25 days, with evidence |
 | 9 | RFQ number when Direct ≥ $5K or Indirect ≥ $10K without a sole-source justification; RFQ Log | **Get RFQ number**, dates; RFQ Log sheet of the export |
 | 10 | RFQ template from the PR description; tracker updated | Attach the RFQ; the stage shows "RFQ out". *(RFQ document generation waits for the template, attachment 7)* |
 | 11 | Summary of Quotes | Quotes table on the request |

@@ -4,9 +4,13 @@
   python -m app.cli send-mail [--loop]    send queued notification emails (--loop also sends
                                           approval reminders/escalations once an hour)
   python -m app.cli send-reminders        queue approval reminders and escalations now
+  python -m app.cli sam-check --vendor ID | --due
+                                          check one vendor, or the vendors due for a check, in
+                                          SAM.gov now (send-mail --loop also re-checks due vendors
+                                          through the day, within the daily check limit)
   python -m app.cli check-config          print routing/config problems; exit 1 if any
   python -m app.cli demo-users            (not production) create sample users to log in as
-  python -m app.cli bootstrap-local-admin create/update the local admin (staging, PT_LOCAL_AUTH)
+  python -m app.cli bootstrap-local-admin create/update the local admin (PT_LOCAL_AUTH)
   python -m app.cli import-reference projects|accounts FILE [--apply] [--deactivate-missing]
                                           [--cost-type direct|indirect]
                                           import a Deltek CSV/XLSX export; without --apply it only
@@ -29,14 +33,22 @@ from app.db import SessionLocal
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        prog="python -m app.cli", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("seed")
     m = sub.add_parser("send-mail")
-    m.add_argument("--loop", action="store_true",
-                   help="keep running: send mail every 30 seconds and approval reminders once an hour")
+    m.add_argument(
+        "--loop",
+        action="store_true",
+        help="keep running: send mail every 30 seconds and approval reminders once an hour",
+    )
     sub.add_parser("send-reminders", help="queue approval reminders and escalations now")
+    sc = sub.add_parser("sam-check", help="check vendors in SAM.gov now; exit 1 if any result is not Clear")
+    which = sc.add_mutually_exclusive_group(required=True)
+    which.add_argument("--vendor", type=int, help="the vendor's id (in the Vendors page's History link)")
+    which.add_argument("--due", action="store_true", help="every vendor due for a check, within today's limit")
     sub.add_parser("check-config")
     h = sub.add_parser("health", help="deep health check: exit 0 if healthy, 1 if not (for monitors)")
     h.add_argument("--only", default="", help="comma-separated subset of: database, mail, uploads")
@@ -44,8 +56,10 @@ def main(argv: list[str] | None = None) -> int:
     vf.add_argument("--quick", action="store_true", help="existence and size only (fast; skips the checksum)")
     sub.add_parser("demo-users")
     sub.add_parser("demo-data", help="example requests in every stage (staging/demo only; skipped if already loaded)")
-    sub.add_parser("bootstrap-local-admin",
-                   help="create/update the local admin from PT_LOCAL_ADMIN_EMAIL + PT_LOCAL_ADMIN_PASSWORD")
+    sub.add_parser(
+        "bootstrap-local-admin",
+        help="create/update the local admin from PT_LOCAL_ADMIN_EMAIL + PT_LOCAL_ADMIN_PASSWORD",
+    )
     imp = sub.add_parser("import-reference", help="import projects or accounts from a Deltek export")
     imp.add_argument("kind", choices=["projects", "accounts"])
     imp.add_argument("file")
@@ -72,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
             stop = threading.Event()
             signal.signal(signal.SIGTERM, lambda *_: stop.set())
             last_reminder = 0.0
+            next_sam = 0.0
             while not stop.is_set():
                 try:
                     if args.loop and time.monotonic() - last_reminder >= 3600:
@@ -80,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
                         last_reminder = time.monotonic()
                         if r or e:
                             print(f"queued {r} reminder(s), {e} escalation(s)")
+                    if args.loop and time.monotonic() >= next_sam:
+                        next_sam = time.monotonic() + _sam_tick(db)
                     sent, failed = send_pending(db)
                     if sent or failed:
                         print(f"sent {sent}, failed {failed}")
@@ -113,8 +130,10 @@ def main(argv: list[str] | None = None) -> int:
             checked, problems, orphans = verify_attachments(db, quick=args.quick)
             for p in problems:
                 print(f"PROBLEM: {p}")
-            print(f"{checked} file(s) checked{' (size only)' if args.quick else ''}; {len(problems)} problem(s); "
-                  f"{len(orphans)} file(s) not referenced by the database (harmless).")
+            print(
+                f"{checked} file(s) checked{' (size only)' if args.quick else ''}; {len(problems)} problem(s); "
+                f"{len(orphans)} file(s) not referenced by the database (harmless)."
+            )
             return 1 if problems else 0
         if args.cmd == "health":
             from app.health import overall_ok, run_checks
@@ -144,12 +163,46 @@ def main(argv: list[str] | None = None) -> int:
             return _bootstrap_local_admin(db)
         if args.cmd == "import-reference":
             return _import_reference(db, args)
+        if args.cmd == "sam-check":
+            return _sam_check(db, args)
     except Exception as e:
         print(f"ERROR: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     finally:
         db.close()
     return 2
+
+
+def _sam_tick(db) -> float:  # type: ignore[no-untyped-def]
+    """One pass of the daily SAM.gov re-check in the mail loop; returns seconds until the next pass."""
+    from app.sam import register
+
+    if not register.configured():
+        return 3600
+    done = register.run_due_checks(db)
+    if done:
+        print("SAM.gov: " + ", ".join(f"vendor {c.vendor_id} {c.result}" for c in done))
+    # Nothing due, today's limit used, or SAM.gov not answering: look again in an hour.
+    return 0 if done and done[-1].lookup_ok else 3600
+
+
+def _sam_check(db, args) -> int:  # type: ignore[no-untyped-def]
+    from app.models import Vendor
+    from app.sam import register
+
+    if args.vendor is not None:
+        vendor = db.get(Vendor, args.vendor)
+        if vendor is None:
+            print(f"no vendor with id {args.vendor}", file=sys.stderr)
+            return 2
+        done = [register.run_check(db, vendor, None)]
+        db.commit()
+    else:
+        done = register.run_due_checks(db, batch=10_000)
+    for c in done:
+        print(f"vendor {c.vendor_id}: {c.result}" + "".join(f"\n  {r}" for r in c.reasons))
+    print(f"{len(done)} vendor(s) checked")
+    return 1 if any(c.result != "Clear" for c in done) else 0
 
 
 def _import_reference(db, args) -> int:  # type: ignore[no-untyped-def]
@@ -166,9 +219,13 @@ def _import_reference(db, args) -> int:  # type: ignore[no-untyped-def]
     rows = importer.read_table(path.name, data)
     try:
         if args.apply:
-            plan = importer.apply_import(db, args.kind, rows, default_cost_type=ct, deactivate_missing=args.deactivate_missing)
+            plan = importer.apply_import(
+                db, args.kind, rows, default_cost_type=ct, deactivate_missing=args.deactivate_missing
+            )
         else:
-            plan = importer.plan_import(db, args.kind, rows, default_cost_type=ct, deactivate_missing=args.deactivate_missing)
+            plan = importer.plan_import(
+                db, args.kind, rows, default_cost_type=ct, deactivate_missing=args.deactivate_missing
+            )
     except importer.ImportFileError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
@@ -178,8 +235,16 @@ def _import_reference(db, args) -> int:  # type: ignore[no-untyped-def]
     counts = {a: plan.count(a) for a in ("add", "update", "deactivate", "unchanged", "skip")}
     print(", ".join(f"{v} {k}" for k, v in counts.items()))
     if args.apply:
-        audit(db, None, None, "reference_imported", f"CLI import of {args.kind} from {path.name}: {counts}",
-              file=path.name, sha256=hashlib.sha256(data).hexdigest(), columns=plan.columns)
+        audit(
+            db,
+            None,
+            None,
+            "reference_imported",
+            f"CLI import of {args.kind} from {path.name}: {counts}",
+            file=path.name,
+            sha256=hashlib.sha256(data).hexdigest(),
+            columns=plan.columns,
+        )
         db.commit()
         return 0
     db.rollback()
@@ -197,7 +262,9 @@ def _bootstrap_local_admin(db) -> int:  # type: ignore[no-untyped-def]
 
     s = get_settings()
     if not s.local_admin_bootstrap:
-        print("Local admin not configured (needs PT_LOCAL_AUTH=true, PT_LOCAL_ADMIN_EMAIL, PT_LOCAL_ADMIN_PASSWORD); skipping.")
+        print(
+            "Local admin not configured (needs PT_LOCAL_AUTH=true, PT_LOCAL_ADMIN_EMAIL, PT_LOCAL_ADMIN_PASSWORD); skipping."
+        )
         return 0
     email = s.local_admin_email.strip().lower()
     problems = password_problems(s.local_admin_password, email)

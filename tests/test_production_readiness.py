@@ -9,6 +9,7 @@ environment (log forwarding, monitoring, TLS, backups) are in scripts/verify_dep
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -20,8 +21,17 @@ from tests.conftest import csrf_of, login
 
 ROOT = Path(__file__).resolve().parents[1]
 # The only routes an anonymous visitor may use.
-ANONYMOUS_OK = {"/health", "/healthz", "/health/deep", "/login", "/login/microsoft", "/auth/callback", "/dev-login",
-                "/signed-out", "/logout"}
+ANONYMOUS_OK = {
+    "/health",
+    "/healthz",
+    "/health/deep",
+    "/login",
+    "/login/microsoft",
+    "/auth/callback",
+    "/dev-login",
+    "/signed-out",
+    "/logout",
+}
 STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -31,8 +41,12 @@ def api_routes():
     from app import auth, main
     from app.web import admin, requests
 
-    routes = [r for router in (main.misc, auth.router, admin.router, requests.router) for r in router.routes
-              if isinstance(r, APIRoute)]
+    routes = [
+        r
+        for router in (main.misc, auth.router, admin.router, requests.router)
+        for r in router.routes
+        if isinstance(r, APIRoute)
+    ]
     assert len(routes) > 80, f"found only {len(routes)} routes: the inventory is not seeing the application"
     return routes
 
@@ -48,8 +62,11 @@ def test_the_inventory_sees_every_route_the_app_serves(client):
 
 
 def test_every_state_changing_route_enforces_csrf():
-    missing = [f"{sorted(r.methods)} {r.path}" for r in api_routes() if r.methods & STATE_CHANGING
-               and not any(d.dependency is verify_csrf for d in r.dependencies)]
+    missing = [
+        f"{sorted(r.methods)} {r.path}"
+        for r in api_routes()
+        if r.methods & STATE_CHANGING and not any(d.dependency is verify_csrf for d in r.dependencies)
+    ]
     assert not missing, f"These routes change state without the CSRF check: {missing}"
 
 
@@ -81,11 +98,22 @@ def test_every_admin_route_refuses_ordinary_users(client, users):
 
 def test_security_headers_are_on_every_kind_of_response(client, users):
     csrf = csrf_of(client.get("/dev-login").text)
-    samples = [client.get("/health"), client.get("/dev-login"), client.get("/"), client.get("/no-such-page"),
-               client.post("/login", data={}), client.post("/health"), client.get("/static/app.css")]
+    samples = [
+        client.get("/health"),
+        client.get("/dev-login"),
+        client.get("/"),
+        client.get("/no-such-page"),
+        client.post("/login", data={}),
+        client.post("/health"),
+        client.get("/static/app.css"),
+    ]
     login(client, users["requestor"])
-    samples += [client.get("/"), client.get("/admin"), client.get("/requests/99999999999999999999"),
-                client.post("/requests/new", data={"csrf_token": csrf})]
+    samples += [
+        client.get("/"),
+        client.get("/admin"),
+        client.get("/requests/99999999999999999999"),
+        client.post("/requests/new", data={"csrf_token": csrf}),
+    ]
     for r in samples:
         assert "default-src 'self'" in r.headers["content-security-policy"], r.request.url
         assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
@@ -98,7 +126,7 @@ def test_errors_never_show_stack_traces_or_internals(client, users):
     login(client, users["requestor"])
     for path in ("/requests/99999999999999999999", "/no-such-page", "/admin"):
         body = client.get(path).text
-        for leak in ("Traceback", "sqlalchemy", "psycopg", "File \"/", "sqlite3"):
+        for leak in ("Traceback", "sqlalchemy", "psycopg", 'File "/', "sqlite3"):
             assert leak not in body, (path, leak)
 
 
@@ -131,7 +159,7 @@ def test_every_container_reports_its_health():
     for name in ("db", "mailer"):
         assert "healthcheck:" in services[name] and "disable: true" not in services[name], name
     assert "HEALTHCHECK" in (ROOT / "Dockerfile").read_text()
-    assert '"health"' in services["mailer"] and "app.cli" in services["mailer"], "the mailer reports queue health"
+    assert "app.cli health" in services["mailer"], "the mailer reports queue health"
 
 
 def test_only_the_proxy_is_published_and_third_party_images_are_pinned_by_digest():
@@ -142,13 +170,17 @@ def test_only_the_proxy_is_published_and_third_party_images_are_pinned_by_digest
     assert "restart: unless-stopped" in services["app"] and "restart: unless-stopped" in services["mailer"]
     text = (ROOT / "deploy" / "compose.yml").read_text()
     assert "@sha256:" in text  # nginx pinned in the file; postgres pinned through PT_POSTGRES_IMAGE
-    assert re.search(r"^PT_POSTGRES_IMAGE=\S+@sha256:[0-9a-f]{64}$", (ROOT / "deploy" / ".env.example").read_text(), re.M)
+    assert re.search(
+        r"^PT_POSTGRES_IMAGE=\S+@sha256:[0-9a-f]{64}$", (ROOT / "deploy" / "env.example").read_text(), re.M
+    )
 
 
 def test_the_environment_example_turns_on_production_logging():
-    env = (ROOT / "deploy" / ".env.example").read_text()
+    env = (ROOT / "deploy" / "env.example").read_text()
     assert re.search(r"^PT_LOG_FORMAT=json$", env, re.M)
-    assert "PT_MAIL_FROM=" in env and not re.search(r"(PASSWORD|SECRET|TOKEN)=\S+", env), "no secret values in the example"
+    assert "PT_MAIL_FROM=" in env and not re.search(r"(PASSWORD|SECRET|TOKEN)=\S+", env), (
+        "no secret values in the example"
+    )
 
 
 # ---------------------------------------------------------------- the docs describe what the code does
@@ -179,3 +211,86 @@ def test_the_production_checklist_references_real_files():
 @pytest.mark.parametrize("script", ["deploy/backup.sh", "deploy/restore-drill.sh", "scripts/verify_deployment.py"])
 def test_operational_scripts_are_executable(script):
     assert (ROOT / script).stat().st_mode & 0o111
+
+
+def test_REQ_011_proxy_looks_the_app_up_again_after_it_restarts():
+    """Requirement REQ-011: nginx resolves `app` through Docker's DNS on each use (a variable upstream), so a
+    restarted or recreated app container (an upgrade) is reachable without restarting the proxy. A literal
+    upstream is resolved once at start, and the proxy answers 502 once the app's address changes."""
+    conf = (ROOT / "deploy" / "nginx.conf").read_text()
+    assert re.search(r"^\s*resolver 127\.0\.0\.11\b", conf, re.M)
+    assert re.search(r"^\s*set \$app_upstream http://app:8080;", conf, re.M)
+    assert re.search(r"^\s*proxy_pass \$app_upstream;", conf, re.M)
+    assert not re.search(r"proxy_pass http://app", conf)
+
+
+def test_REQ_013_mailer_health_check_loads_the_mailers_settings():
+    """Requirement REQ-013: Docker runs a health check as a new process with only the container's environment,
+    not the entrypoint's exports, so the mailer's check sources the secrets file and sets the app role's
+    database URL itself. Without them the settings refuse to load and the mailer is always unhealthy."""
+    mailer = compose_services()["mailer"]
+    check = mailer[mailer.index("healthcheck:") : mailer.index("interval:")]
+    assert "CMD-SHELL" in check
+    assert ". /run/secrets/app_secrets" in check
+    assert 'PT_DATABASE_URL="postgresql+psycopg://pt_app:$$(cat /run/secrets/db_password)@db/procurement"' in check
+    assert "python -m app.cli health --only database,mail" in check
+
+
+def test_REQ_014_database_is_healthy_only_once_it_takes_network_connections():
+    """Requirement REQ-014: on first start the postgres image runs its init scripts on a temporary server that
+    listens only on the local socket, then stops it. The health check probes over TCP, so `migrate` waits for
+    the real server instead of starting against the temporary one and losing its connection."""
+    db = compose_services()["db"]
+    check = db[db.index("healthcheck:") : db.index("interval:")]
+    assert re.search(r"pg_isready -h 127\.0\.0\.1 ", check)
+
+
+def run_preflight(tmp_path: Path, settings: str, app_secrets: str) -> str:
+    """deploy/preflight.sh in a scratch deploy folder. Docker, TLS and DNS checks fail there; the caller
+    looks only at the sign-in lines."""
+    deploy = tmp_path / "deploy"
+    (deploy / "secrets").mkdir(parents=True, mode=0o700)
+    (deploy / "compose.yml").write_text("services: {}\n")
+    (deploy / ".env").write_text("PT_BASE_URL=https://localhost\n" + settings)
+    (deploy / ".env").chmod(0o600)
+    (deploy / "secrets" / "app_secrets.sh").write_text(f"export PT_SESSION_SECRET='{'s' * 48}'\n" + app_secrets)
+    run = subprocess.run(
+        ["bash", str(ROOT / "deploy" / "preflight.sh")], cwd=deploy, capture_output=True, text=True, timeout=120
+    )
+    return run.stdout
+
+
+def test_REQ_041_preflight_checks_local_accounts_instead_of_entra_when_entra_is_not_required(tmp_path):
+    """Requirement REQ-041: the preflight applies REQ-040's rule, so it neither fails a deployment that
+    leaves Entra out on purpose nor passes one that can't sign anybody in."""
+    out = run_preflight(
+        tmp_path,
+        # The authority line is env.example's placeholder, left in place.
+        "PT_OIDC_AUTHORITY=https://login.microsoftonline.us/<tenant-id>/v2.0\n"
+        "PT_REQUIRE_ENTRA=false\nPT_LOCAL_AUTH=true\nPT_LOCAL_ADMIN_EMAIL=admin@example.com\n",
+        "export PT_LOCAL_ADMIN_PASSWORD='" + "-".join(["harbor", "lantern", "quiet", "river"]) + "'\n",
+    )
+    for line in ("PT_LOCAL_AUTH is true", "PT_LOCAL_ADMIN_EMAIL is set", "PT_LOCAL_ADMIN_PASSWORD is set"):
+        assert f"PASS  {line}" in out
+    assert "WARN  Entra sign-in is not required" in out
+    assert not re.search(r"FAIL .*(OIDC|Entra)", out)
+
+    out = run_preflight(tmp_path / "missing", "PT_REQUIRE_ENTRA=false\nPT_OIDC_CLIENT_ID=abc\n", "")
+    for line in ("PT_LOCAL_AUTH is true", "PT_LOCAL_ADMIN_EMAIL is set", "PT_LOCAL_ADMIN_PASSWORD is set"):
+        assert f"FAIL  {line}" in out
+    assert "FAIL  PT_OIDC_CLIENT_ID is empty" in out  # Entra or local accounts, never both
+
+
+def test_REQ_041_preflight_still_requires_entra_by_default(tmp_path):
+    out = run_preflight(tmp_path, "", "")
+    for line in ("PT_OIDC_AUTHORITY is set", "PT_OIDC_CLIENT_ID is set", "PT_OIDC_CLIENT_SECRET is set"):
+        assert f"FAIL  {line}" in out
+    assert "LOCAL" not in out
+
+
+def test_REQ_015_every_deployment_names_the_business_timezone():
+    """Requirement REQ-015: on-prem (overridable from deploy/.env), Cloud Run staging and the CI staging start."""
+    compose = (ROOT / "deploy" / "compose.yml").read_text()
+    assert re.search(r"^\s+PT_TIMEZONE: \$\{PT_TIMEZONE:-America/Chicago\}$", compose, re.M)
+    assert re.search(r"^\s+PT_TIMEZONE: America/Chicago\b", (ROOT / ".smoke.yml").read_text(), re.M)
+    assert "-e PT_TIMEZONE=America/Chicago" in (ROOT / ".github" / "workflows" / "ci.yml").read_text()

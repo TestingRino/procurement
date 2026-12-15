@@ -39,7 +39,7 @@ def money(v: Decimal | None) -> str:
 
 
 def initials(name: object) -> str:
-    """"Bailey Buyer" -> "BB", for the PR Tracker's Rep column."""
+    """ "Bailey Buyer" -> "BB", for the PR Tracker's Rep column."""
     return "".join(w[0] for w in str(name).split() if w[:1].isalpha()).upper()
 
 
@@ -69,8 +69,12 @@ def render(request: Request, template: str, status_code: int = 200, **ctx: Any) 
     return templates.TemplateResponse(
         request,
         template,
-        {"csrf_token": csrf_token(request), "messages": messages,
-         "request_id": getattr(request.state, "request_id", ""), **ctx},
+        {
+            "csrf_token": csrf_token(request),
+            "messages": messages,
+            "request_id": getattr(request.state, "request_id", ""),
+            **ctx,
+        },
         status_code=status_code,
     )
 
@@ -105,8 +109,9 @@ def _number(raw: object, field: str, errors: list[str], limit: Decimal) -> Decim
     return d
 
 
-def parse_money(raw: object, field: str, errors: list[str], allow_blank: bool = True,
-                limit: Decimal = MAX_MONEY) -> Decimal | None:
+def parse_money(
+    raw: object, field: str, errors: list[str], allow_blank: bool = True, limit: Decimal = MAX_MONEY
+) -> Decimal | None:
     d = _number(raw, field, errors, limit)
     if d is None:
         if not str(raw or "").strip() and not allow_blank:
@@ -150,8 +155,13 @@ def make_pager(total: int, page: int | None, params: dict[str, str], size: int =
     pages = max(1, -(-total // size))
     page = min(max(page or 1, 1), pages)
     return {
-        "page": page, "pages": pages, "total": total, "size": size, "offset": (page - 1) * size,
-        "first": (page - 1) * size + 1 if total else 0, "last": min(page * size, total),
+        "page": page,
+        "pages": pages,
+        "total": total,
+        "size": size,
+        "offset": (page - 1) * size,
+        "first": (page - 1) * size + 1 if total else 0,
+        "last": min(page * size, total),
         "qs": urlencode({k: v for k, v in params.items() if v}),
     }
 
@@ -166,10 +176,14 @@ def reference_choices(db: Session) -> dict[str, Any]:
     return {
         "projects": db.scalars(select(Project).where(Project.is_active.is_(True)).order_by(Project.name)).all(),
         "direct_accounts": db.scalars(
-            select(Account).where(Account.is_active.is_(True), Account.cost_type == CostType.DIRECT).order_by(Account.name)
+            select(Account)
+            .where(Account.is_active.is_(True), Account.cost_type == CostType.DIRECT)
+            .order_by(Account.name)
         ).all(),
         "indirect_accounts": db.scalars(
-            select(Account).where(Account.is_active.is_(True), Account.cost_type == CostType.INDIRECT).order_by(Account.name)
+            select(Account)
+            .where(Account.is_active.is_(True), Account.cost_type == CostType.INDIRECT)
+            .order_by(Account.name)
         ).all(),
         "locations": db.scalars(select(Location).where(Location.is_active.is_(True)).order_by(Location.name)).all(),
         "categories": db.scalars(
@@ -205,14 +219,20 @@ def apply_request_form(db: Session, req: PurchaseRequest, form: FormData) -> lis
     req.is_services = form.get("is_services") == "on"
     req.deliver_to_poc = str(form.get("deliver_to_poc", "")).strip()[:200]
     req.technical_poc = str(form.get("technical_poc", "")).strip()[:200]
-    req.special_instructions = too_long(str(form.get("special_instructions", "")).strip(), "Special instructions", errors)
+    req.special_instructions = too_long(
+        str(form.get("special_instructions", "")).strip(), "Special instructions", errors
+    )
     req.need_by_date = parse_date(form.get("need_by_date"), "Need-by date", errors)
-    req.pop_start = parse_date(form.get("pop_start"), "Period of performance start", errors) if req.is_services else None
+    req.pop_start = (
+        parse_date(form.get("pop_start"), "Period of performance start", errors) if req.is_services else None
+    )
     req.pop_end = parse_date(form.get("pop_end"), "Period of performance end", errors) if req.is_services else None
     cid = opt_int(form.get("category_id"))
     req.category = db.get(PurchaseCategory, cid) if cid else None
     try:
-        req.competition_type = CompetitionType(str(form.get("competition_type", ""))) if form.get("competition_type") else None
+        req.competition_type = (
+            CompetitionType(str(form.get("competition_type", ""))) if form.get("competition_type") else None
+        )
     except ValueError:
         req.competition_type = None
     quotes = opt_int(form.get("quotes_received"))
@@ -221,7 +241,8 @@ def apply_request_form(db: Session, req: PurchaseRequest, form: FormData) -> lis
         quotes = None
     req.quotes_received = quotes
     req.sole_source_justification = too_long(
-        str(form.get("sole_source_justification", "")).strip(), "The sole-source justification", errors)
+        str(form.get("sole_source_justification", "")).strip(), "The sole-source justification", errors
+    )
     req.shipping = parse_money(form.get("shipping"), "Shipping", errors) or Decimal("0")
     req.sales_tax = parse_money(form.get("sales_tax"), "Sales tax", errors) or Decimal("0")
 
@@ -256,13 +277,17 @@ def apply_request_form(db: Session, req: PurchaseRequest, form: FormData) -> lis
     for gone in existing.values():
         if gone.receipts:
             new_lines.append(gone)  # kept so the error page and rollback stay consistent
-            errors.append(f"Line {gone.position} ({gone.description[:40]}) has recorded receipts, so it can't be "
-                          "removed. Change its quantity instead.")
+            errors.append(
+                f"Line {gone.position} ({gone.description[:40]}) has recorded receipts, so it can't be "
+                "removed. Change its quantity instead."
+            )
     # Removed lines are deleted; their photos stay on the request as whole-request files.
     req.lines[:] = new_lines
     if not errors and req.total > MAX_MONEY:
-        errors.append(f"The request total is too large (the most allowed is ${MAX_MONEY:,}). "
-                      "Check the quantities and unit prices.")
+        errors.append(
+            f"The request total is too large (the most allowed is ${MAX_MONEY:,}). "
+            "Check the quantities and unit prices."
+        )
     return errors
 
 

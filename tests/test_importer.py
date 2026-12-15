@@ -77,8 +77,9 @@ def test_accounts_with_type_column_and_default(db):
     assert a.cost_type == CostType.INDIRECT
     with pytest.raises(importer.ImportFileError, match="Direct/Indirect"):
         importer.plan_import(db, "accounts", rows("Account ID,Account Name\n1,x\n"))
-    plan = importer.plan_import(db, "accounts", rows("Account ID,Account Name\n5000-400-200,Lab Equip\n"),
-                                default_cost_type=CostType.DIRECT)
+    plan = importer.plan_import(
+        db, "accounts", rows("Account ID,Account Name\n5000-400-200,Lab Equip\n"), default_cost_type=CostType.DIRECT
+    )
     assert plan.count("add") == 1
 
 
@@ -104,8 +105,11 @@ def test_web_preview_then_apply_is_audited(client, db, users):
     login(client, users["buyer"])
     page = client.get("/admin/import")
     csrf = csrf_of(page.text)
-    r = client.post("/admin/import/preview", data={"csrf_token": csrf, "kind": "projects"},
-                    files={"file": ("costpoint.csv", COSTPOINT_CSV.encode(), "text/csv")})
+    r = client.post(
+        "/admin/import/preview",
+        data={"csrf_token": csrf, "kind": "projects"},
+        files={"file": ("costpoint.csv", COSTPOINT_CSV.encode(), "text/csv")},
+    )
     assert r.status_code == 200 and "Apply these changes" in r.text
     token = re.search(r'name="token" value="([0-9a-f]+)"', r.text).group(1)
     assert db.scalar(select(Project).where(Project.number == "260001.1.0001.00")) is None

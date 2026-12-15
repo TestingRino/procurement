@@ -1,0 +1,803 @@
+{
+ "_note": "Fictional vendors and records for demonstration only. Field names and nesting follow the GSA Entity Management and Exclusions API v4 documentation (open.gsa.gov). Dates like +200d are days from today. The last four match the example vendors that `python -m app.cli demo-data` creates.",
+ "entityData": [
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMO00000001",
+    "entityEFTIndicator": null,
+    "cageCode": "9D001",
+    "dodaac": null,
+    "legalBusinessName": "CEDAR RIDGE MACHINING LLC",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+200d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000001-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000001-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMO00000002",
+    "entityEFTIndicator": null,
+    "cageCode": "9D002",
+    "dodaac": null,
+    "legalBusinessName": "HARBOR POINT LOGISTICS INC",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+18d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000002-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000002-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMO00000003",
+    "entityEFTIndicator": null,
+    "cageCode": "9D003",
+    "dodaac": null,
+    "legalBusinessName": "NORTHWIND FASTENERS CORP",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Expired",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "-45d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000003-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000003-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMO00000004",
+    "entityEFTIndicator": null,
+    "cageCode": "9D004",
+    "dodaac": null,
+    "legalBusinessName": "SUMMIT ELECTRONICS SUPPLY LLC",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+200d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "Y",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000004-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000004-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMO00000005",
+    "entityEFTIndicator": null,
+    "cageCode": "9D005",
+    "dodaac": null,
+    "legalBusinessName": "BLUE MESA TECHNOLOGIES LLC",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+200d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000005-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000005-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMO00000015",
+    "entityEFTIndicator": null,
+    "cageCode": "9D015",
+    "dodaac": null,
+    "legalBusinessName": "BLUE MESA TECH SERVICES INC",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+90d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000015-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000015-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMO00000006",
+    "entityEFTIndicator": null,
+    "cageCode": "9D006",
+    "dodaac": null,
+    "legalBusinessName": "PRAIRIE HOLLOW COMMUNITY SERVICES",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z1",
+    "purposeOfRegistrationDesc": "Federal Assistance Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+200d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [],
+     "dFARResponses": []
+    },
+    "pdfLinks": {
+     "farPDF": null,
+     "farAndDfarsPDF": null,
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": "https://api.sam.gov/demo/reps-certs/DEMO00000006-assistance.pdf"
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMOFRMWK001",
+    "entityEFTIndicator": null,
+    "cageCode": "9DF01",
+    "dodaac": null,
+    "legalBusinessName": "FRAMEWORK COMPUTER INC",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+200d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMOFRMWK001-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMOFRMWK001-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMOCDWG0002",
+    "entityEFTIndicator": null,
+    "cageCode": "9DC02",
+    "dodaac": null,
+    "legalBusinessName": "CDW GOVERNMENT LLC",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+200d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMOCDWG0002-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMOCDWG0002-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMOINSP0003",
+    "entityEFTIndicator": null,
+    "cageCode": "9DI03",
+    "dodaac": null,
+    "legalBusinessName": "INSIGHT PUBLIC SECTOR INC",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+20d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMOINSP0003-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMOINSP0003-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  },
+  {
+   "entityRegistration": {
+    "samRegistered": "Yes",
+    "ueiSAM": "DEMOBOSS0004",
+    "entityEFTIndicator": null,
+    "cageCode": "9DB04",
+    "dodaac": null,
+    "legalBusinessName": "BOSSIER OFFICE SUPPLY LLC",
+    "dbaName": null,
+    "purposeOfRegistrationCode": "Z2",
+    "purposeOfRegistrationDesc": "All Awards",
+    "registrationStatus": "Active",
+    "evsSource": "E&Y",
+    "registrationDate": "2019-03-14",
+    "lastUpdateDate": "-165d",
+    "registrationExpirationDate": "+200d",
+    "activationDate": "-165d",
+    "ueiStatus": "Active",
+    "ueiExpirationDate": null,
+    "ueiCreationDate": "2019-03-01",
+    "publicDisplayFlag": "Y",
+    "exclusionStatusFlag": "N",
+    "exclusionURL": null,
+    "dnbOpenData": null
+   },
+   "repsAndCerts": {
+    "certifications": {
+     "fARResponses": [
+      {
+       "provisionId": "FAR 52.204-26",
+       "listOfAnswers": [
+        {
+         "section": "52.204-26.c.1",
+         "questionText": "Does the offeror provide covered telecommunications equipment or services?",
+         "answerId": "52.204-26.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      },
+      {
+       "provisionId": "FAR 52.209-5",
+       "listOfAnswers": [
+        {
+         "section": "52.209-5.a.1.i.A",
+         "questionText": "Is the offeror or any of its principals presently debarred, suspended or proposed for debarment?",
+         "answerId": "52.209-5.a.1.i.A",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ],
+     "dFARResponses": [
+      {
+       "provisionId": "DFARS 252.204-7016",
+       "listOfAnswers": [
+        {
+         "section": "252.204-7016.c.1",
+         "questionText": "Does the offeror provide covered defense telecommunications equipment or services?",
+         "answerId": "252.204-7016.c.1",
+         "answerText": "No",
+         "country": null
+        }
+       ]
+      }
+     ]
+    },
+    "pdfLinks": {
+     "farPDF": "https://api.sam.gov/demo/reps-certs/DEMOBOSS0004-far.pdf",
+     "farAndDfarsPDF": "https://api.sam.gov/demo/reps-certs/DEMOBOSS0004-far-dfars.pdf",
+     "architectEngineeringPDF": null,
+     "financialAssistanceCertificationsPDF": null
+    }
+   }
+  }
+ ]
+}

@@ -8,6 +8,7 @@ shared_secrets: []
 env:
   PT_ENV: staging           # never the dev login; starts before every secret exists (app/config.py)
   PT_MAIL_BACKEND: log      # staging doesn't send real email
+  PT_TIMEZONE: America/Chicago  # business dates (required outside development)
   PT_RUN_MAILER: "true"     # process queued email + hourly reminders in the container (see Admin > Email)
   PT_SEED_ON_START: "true"  # load the starting accounts/projects/routing (safe to repeat)
   PT_SEED_DEMO_USERS: "true"  # example people (no passwords until an admin sets them)

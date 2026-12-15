@@ -97,9 +97,17 @@ def seed(db: Session) -> list[str]:
     added: list[str] = []
     for ct, rows in ((CostType.INDIRECT, INDIRECT_ACCOUNTS), (CostType.DIRECT, DIRECT_ACCOUNTS)):
         for name, number in rows:
-            if not db.scalar(select(Account).where(Account.cost_type == ct, Account.number == number, Account.name == name)):
-                db.add(Account(cost_type=ct, name=name, number=number,
-                               requires_asset_tag=any(w in name for w in ASSET_ACCOUNT_WORDS)))
+            if not db.scalar(
+                select(Account).where(Account.cost_type == ct, Account.number == number, Account.name == name)
+            ):
+                db.add(
+                    Account(
+                        cost_type=ct,
+                        name=name,
+                        number=number,
+                        requires_asset_tag=any(w in name for w in ASSET_ACCOUNT_WORDS),
+                    )
+                )
                 added.append(f"account {name}")
     for name, program, number in PROJECTS:
         if not db.scalar(select(Project).where(Project.number == number)):
@@ -120,14 +128,21 @@ def seed(db: Session) -> list[str]:
     db.flush()
     for name, review in CATEGORIES:
         if not db.scalar(select(PurchaseCategory).where(PurchaseCategory.name == name)):
-            db.add(PurchaseCategory(name=name, review_group=groups[review] if review else None,
-                                    review_label="IT / Security review" if review else ""))
+            db.add(
+                PurchaseCategory(
+                    name=name,
+                    review_group=groups[review] if review else None,
+                    review_label="IT / Security review" if review else "",
+                )
+            )
             added.append(f"category {name}")
     for ct, rules in RULES.items():
         if db.scalar(select(RouteRule).where(RouteRule.cost_type == ct)):
             continue  # never overwrite routing an admin has set
         for seq, (kind, label, group) in enumerate(rules, start=1):
-            db.add(RouteRule(cost_type=ct, sequence=seq, kind=kind, label=label, group=groups[group] if group else None))
+            db.add(
+                RouteRule(cost_type=ct, sequence=seq, kind=kind, label=label, group=groups[group] if group else None)
+            )
         added.append(f"{ct.value} routing")
     s = get_app_settings(db)
     if s.threshold_group_id is None and s.threshold_amount is None:

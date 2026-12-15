@@ -29,8 +29,12 @@ Fill this in before you start. None of it is secret, so it can go in the change 
 | Internal Git mirror URL of this repo | GitLab inside the boundary | 5 |
 | Corporate TLS-inspection CA bundle, if outbound HTTPS is inspected | `.pem` file | 5 |
 | Change ticket number | `CHG-####` | 2 |
+| SAM.gov API key (optional, for automatic vendor checks) | from a user with a role in the company's SAM.gov registration: SAM.gov → Account Details → Public API Key (1,000 requests a day) | 6 |
+| Outbound HTTPS from the VM to `api.sam.gov` and `sam.gov`, not TLS-inspected (only with an API key) | firewall / proxy request | 6 |
 
 ## 1. Register the app in Entra ID (GCC High)
+
+Without Entra for now: skip this step and follow "Signing in without Entra" in step 6.
 
 1. Go to Entra admin center (`entra.microsoft.us`) → App registrations → New registration.
    - Name: `Procurement Tracker`. Supported account types: this organizational directory only.
@@ -64,7 +68,7 @@ Expect: `docker compose version` prints v2.x.
 
 ## 3. PostgreSQL image (already pinned)
 
-`deploy/.env.example` already contains the verified value
+`deploy/env.example` already contains the verified value
 `postgres:16.10-bookworm@sha256:38471f33…` (checked 2026-11-10; full digest in
 `docs/TOOLING.md`). Nothing to do unless you are upgrading PostgreSQL. To re-check it from a
 machine that can reach Docker Hub:
@@ -73,7 +77,7 @@ machine that can reach Docker Hub:
 docker buildx imagetools inspect postgres:16.10-bookworm --format '{{json .Manifest.Digest}}'
 ```
 
-Expect the same digest as in `.env.example`. If it differs, stop and ask the developer.
+Expect the same digest as in `env.example`. If it differs, stop and ask the developer.
 
 ## 4. DNS and TLS certificate
 
@@ -111,25 +115,36 @@ its pinned hash.
 ## 6. Configuration and secrets
 
 ```bash
-cd /opt/procurement/deploy && cp .env.example .env && chmod 600 .env
+cd /opt/procurement/deploy && cp env.example .env && chmod 600 .env
 ```
 
 Edit `.env` and set the following. None of these values are secrets.
 
 - `PT_VERSION`: the commit tag from step 5
-- `PT_POSTGRES_IMAGE`: leave the value from `.env.example`
+- `PT_POSTGRES_IMAGE`: leave the value from `env.example`
 - `PT_BASE_URL`: `https://<hostname>`
-- `PT_OIDC_AUTHORITY`: `https://login.microsoftonline.us/<tenant-id>/v2.0`
-- `PT_OIDC_CLIENT_ID`
+- `PT_OIDC_AUTHORITY`: `https://login.microsoftonline.us/<tenant-id>/v2.0`. The app accepts only tokens from
+  this tenant, so it must hold your tenant ID (not `common` or `organizations`, which sign nobody in)
+- `PT_OIDC_CLIENT_ID` (leave it empty to sign in without Entra, end of this step)
 - `PT_SMTP_HOST` and `PT_MAIL_FROM`
+- `PT_TIMEZONE`, only if business dates are not in `America/Chicago` (the default in `compose.yml`)
 
 Create the secret files. The directory is private. The files are world-readable only inside
 that private directory, because both the database container and the app container need to read
-the database password.
+the database passwords.
+
+The database has three logins, so a compromise of the app cannot switch off the append-only audit
+trigger: `pt_admin` (bootstrap superuser, used only inside the `db` container), `pt_owner` (owns the
+tables, used only by the one-shot `migrate` service) and `pt_app` (what the app and mailer use; it can
+read and write rows, but on `audit_events` only read and insert). Each has its own password file.
 
 ```bash
-mkdir -m 700 secrets && python3 -c "import secrets; print(secrets.token_urlsafe(32))" > secrets/db_password && chmod 444 secrets/db_password
+mkdir -m 700 secrets && for f in db_admin_password db_owner_password db_password; do python3 -c "import secrets; print(secrets.token_urlsafe(32))" > secrets/$f && chmod 444 secrets/$f; done
 ```
+
+`db_password` is the app login's password. The roles are created the first time the `db` volume is
+created (`deploy/db-init/10-roles.sh`); changing the files later does not change the roles (see
+`operations.md`, rotating the database password).
 
 ```bash
 cp app_secrets.example.sh secrets/app_secrets.sh
@@ -138,8 +153,12 @@ cp app_secrets.example.sh secrets/app_secrets.sh
 Edit `secrets/app_secrets.sh` and fill in:
 
 - `PT_SESSION_SECRET`: generate it with the command in the file's comment
-- `PT_OIDC_CLIENT_SECRET`: the value from step 1.4
+- `PT_OIDC_CLIENT_SECRET`: the value from step 1.4 (leave it empty without Entra)
 - the SMTP login, if your relay needs one
+- `PT_SAM_API_KEY`, if you have one. Without it, vendors are checked in SAM.gov by hand. The
+  `app` and `mailer` containers call `https://api.sam.gov` directly. The image does not trust a
+  TLS-inspection CA at run time, so exempt `*.sam.gov` from inspection, or the checks fail
+  (each is recorded as "lookup failed" and the vendor stays due).
 
 Then make it read-only:
 
@@ -148,6 +167,29 @@ chmod 444 secrets/app_secrets.sh
 ```
 
 Never paste these values into a ticket or chat.
+
+### Signing in without Entra
+
+Until the Entra app registration (step 1) exists, production can run on local email + password
+accounts. Only someone who can edit `.env` on the server can turn this on; nothing in the app can.
+
+- In `.env`: `PT_REQUIRE_ENTRA=false`, `PT_LOCAL_AUTH=true`, `PT_LOCAL_ADMIN_EMAIL` (the first
+  admin's email) and, optionally, `PT_LOCAL_ADMIN_NAME`. Leave `PT_OIDC_CLIENT_ID` and the client secret
+  empty: production signs in with Entra or with local accounts, never both, and refuses to start otherwise.
+- In `secrets/app_secrets.sh`: `PT_LOCAL_ADMIN_PASSWORD`, 12 or more characters, not containing the
+  email name. Step 8 creates this admin with both admin roles; rerunning step 8's command resets the
+  admin's password to the one in this file.
+- The first admin adds everyone else under **Users** and gives each a temporary password, which
+  they change at first sign-in. Give roles, limits and groups before setting the password: an admin
+  can't give approval authority to an account whose password that admin has set.
+
+What it costs: local accounts have no multi-factor sign-in, and the admin knows each temporary
+password until its owner changes it. The app logs a warning at every start, and the preflight shows
+one.
+
+Moving to Entra later: do step 1, fill in `PT_OIDC_AUTHORITY`, `PT_OIDC_CLIENT_ID` and the client
+secret, remove `PT_REQUIRE_ENTRA` and `PT_LOCAL_AUTH` from `.env`, and run `docker compose up -d`.
+Each person's first Microsoft sign-in links to their existing account by email.
 
 ## 7. Preflight, then start
 
@@ -162,8 +204,9 @@ run the preflight again. It never prints secret values, so its output is safe to
 docker compose up -d && docker compose ps
 ```
 
-Expect after about a minute: `db` and `app` are healthy, and `mailer` and `proxy` are running. If `app` keeps
-restarting, run:
+Expect after about a minute: `db` and `app` are healthy, `migrate` has exited with code 0 (it applies the
+database migrations, then stops), and `mailer` and `proxy` are running. If `app` does not start, check
+`docker compose logs migrate` first; if it keeps restarting, run:
 
 ```bash
 docker compose logs app --tail 50
@@ -174,16 +217,18 @@ A line starting with `Refusing to start:` says exactly which setting is missing.
 ## 8. Load the starting reference data
 
 ```bash
-docker compose exec app sh -c '. /run/secrets/app_secrets && export PT_DATABASE_URL="postgresql+psycopg://procurement:$(cat /run/secrets/db_password)@db/procurement" && python -m app.cli seed && python -m app.cli check-config'
+docker compose exec app sh -c '. /run/secrets/app_secrets && export PT_DATABASE_URL="postgresql+psycopg://pt_app:$(cat /run/secrets/db_password)@db/procurement" && python -m app.cli seed && python -m app.cli bootstrap-local-admin && python -m app.cli check-config'
 ```
 
-Expect: a list of `added ...` lines, then exit code 0. This loads the accounts, projects and
+Expect: a list of `added ...` lines, `Local admin <email> ready` when signing in without Entra (otherwise
+`Local admin not configured ...; skipping.`), then exit code 0. This loads the accounts, projects and
 locations from the PR Request Form, the Finance, HR / Executive and Executive groups, and the
 default routing.
 
 ## 9. Configure in the app (as an admin)
 
-1. Sign in at `https://<hostname>` with an account that has `Procurement.Admin` or `Finance.Admin`.
+1. Sign in at `https://<hostname>` with an account that has `Procurement.Admin` or `Finance.Admin`
+   (without Entra: the local admin from step 6).
 2. **Users:** add project leads, program leads and group members by email (name as
    "Last, First") if they haven't signed in yet.
 3. **Reference data → Projects:** set the Project Lead and Program Lead for each active project.
@@ -201,15 +246,17 @@ default routing.
    rating (if rated) and flowdown clauses.
 10. **Reference data → Accounts:** tick "Asset-tagged" on accounts whose purchases must be tagged.
 11. **Users:** set approval limits for anyone with a spending-authority limit.
-12. **Vendors:** add your regular vendors with UEI, CAGE and business size, and record today's
-    SAM.gov exclusion check.
+12. **Vendors:** add your regular vendors with UEI, CAGE and business size. With an API key, press
+    **Check SAM.gov** on each (or run `dc exec app python -m app.cli sam-check --due`); without
+    one, record today's SAM.gov exclusion check by hand. Under **SAM.gov check settings**, check
+    the expiry warning (30 days), the re-check age (25 days) and the daily check limit (300).
 
 13. **Import → PR Log:** upload the current PRLog.xlsx to bring in existing PRs and history.
     Review the preview: who becomes a placeholder, and which projects, accounts and vendors are
     new. Then apply. Afterwards, on the Users page, set real emails for the placeholders.
 
-The `mailer` container also sends approval reminders and escalations once an hour. No extra
-scheduled job is needed.
+The `mailer` container also sends approval reminders and escalations once an hour and, with an
+API key, re-checks vendors in SAM.gov when they are due. No extra scheduled job is needed.
 
 ## 10. Smoke test
 

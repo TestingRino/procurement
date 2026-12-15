@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ v.name }}: SAM.gov checks</h1>
+<p><a href="/admin/vendors?q={{ v.name|urlencode }}">Back to vendors</a></p>
+<p class="small">UEI {{ v.uei or "—" }} · CAGE {{ v.cage or "—" }} · registration expires {{ v.sam_expires_on or "—" }} · last checked {{ v.sam_checked_on or "never" }}{% if v.sam_excluded %} · <span class="badge st-rejected">marked excluded</span>{% endif %}{% if not v.is_active %} · inactive{% endif %}</p>
+{% if sam_mode %}<form method="post" action="/admin/vendors/{{ v.id }}/sam-check">{% include "_csrf.html" %}<button>Check SAM.gov now</button>{% if sam_mode == "demo" %} <span class="small warn-text">DEMO: fictional data</span>{% endif %}</form>{% endif %}
+<p class="help">Each check records what SAM.gov said and the files it returned. The result prompts a person; it does not decide eligibility.</p>
+{% if not checks %}<p>No automatic checks yet.</p>{% else %}
+<div class="scroll"><table class="list">
+<thead><tr><th>Checked (UTC)</th><th>By</th><th>Result</th><th>Reasons</th><th>SAM.gov record</th><th>Exclusions</th><th>Reps and certs</th><th>Evidence</th></tr></thead><tbody>
+{% for c in checks %}
+<tr>
+<td class="small">{{ c.checked_at|utc }}{% if c.source == "demo" %} <span class="badge st-skipped">DEMO</span>{% endif %}</td>
+<td class="small">{{ c.checked_by.display_name if c.checked_by else "daily run / command line" }}</td>
+<td><span class="badge {{ {'Clear': 'st-approved', 'Review': 'st-pending', 'Flag': 'st-rejected'}[c.result] }}">{{ c.result }}</span>{% if not c.lookup_ok %}<br><span class="small warn-text">lookup failed: not counted as checked</span>{% endif %}</td>
+<td class="small">{% for r in c.reasons %}{{ r }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+<td class="small">{{ c.legal_name }}{% if c.uei %}<br>UEI {{ c.uei }}{% endif %}{% if c.cage %} · CAGE {{ c.cage }}{% endif %}{% if c.registration_status %}<br>{{ c.registration_status }}{% endif %}{% if c.expires_on %}, expires {{ c.expires_on }}{% endif %}</td>
+<td class="small">{{ c.exclusions }}</td>
+<td class="small">{{ c.reps_certs }}</td>
+<td class="small">{% for e in c.evidence %}<a href="/admin/vendors/{{ v.id }}/checks/{{ c.id }}/files/{{ loop.index0 }}">{{ e.name }}</a>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+</tr>
+{% endfor %}</tbody></table></div>
+{% endif %}
+{% endblock %}

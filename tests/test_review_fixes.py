@@ -49,13 +49,25 @@ def approved_and_accepted(db, users):
     return req
 
 
-@pytest.mark.parametrize("category", ["SAM entity report", "SAM exclusions report", "Size and socio form", "RFQ",
-                                      "Executed PO", "Purchase order", "Invoice", "W-9"])
+@pytest.mark.parametrize(
+    "category",
+    [
+        "SAM entity report",
+        "SAM exclusions report",
+        "Size and socio form",
+        "RFQ",
+        "Executed PO",
+        "Purchase order",
+        "Invoice",
+        "W-9",
+    ],
+)
 def test_requestor_cannot_attach_files_that_satisfy_the_order_checklist(client, db, users, category):
     req = approved_and_accepted(db, users)
     csrf = login(client, users["requestor"])
-    r = client.post(f"/requests/{req.id}/files", data={"csrf_token": csrf, "category": category}, files=PDF,
-                    follow_redirects=False)
+    r = client.post(
+        f"/requests/{req.id}/files", data={"csrf_token": csrf, "category": category}, files=PDF, follow_redirects=False
+    )
     assert r.status_code == 303
     db.expire_all()
     assert not db.get(PurchaseRequest, req.id).attachments, "nothing was stored"
@@ -71,7 +83,8 @@ def test_rep_can_attach_them_and_requestor_keeps_the_ordinary_categories(client,
         client.post(f"/requests/{req.id}/files", data={"csrf_token": csrf, "category": cat}, files=PDF)
     db.expire_all()
     assert sorted(a.category for a in db.get(PurchaseRequest, req.id).attachments) == sorted(
-        ["SAM entity report", "Quote", "Screenshot / spec", "Other", "Sole-source justification"])
+        ["SAM entity report", "Quote", "Screenshot / spec", "Other", "Sole-source justification"]
+    )
     page = client.get(f"/requests/{req.id}").text
     options = re.search(r'<select name="category">(.*?)</select>', page, re.S).group(1)
     assert "Quote" in options and "SAM entity report" not in options and "Executed PO" not in options
@@ -123,8 +136,12 @@ def smtp(monkeypatch):
 
 
 def test_subjects_and_addresses_are_cleaned_when_queued(db, users):
-    wf.queue_mail(db, ["good@example.com", "bad@example.com\nBcc: x@example.com", "no-at-sign", "a b@example.com"],
-                  "Line one\r\nBcc: attacker@example.com   and   spaces", "body")
+    wf.queue_mail(
+        db,
+        ["good@example.com", "bad@example.com\nBcc: x@example.com", "no-at-sign", "a b@example.com"],
+        "Line one\r\nBcc: attacker@example.com   and   spaces",
+        "body",
+    )
     db.flush()
     msgs = db.scalars(select(OutboxMessage)).all()
     assert [m.to_addr for m in msgs] == ["good@example.com"]
@@ -211,12 +228,18 @@ def test_number_limits():
 
 def test_oversized_values_are_form_errors_not_server_errors(client, db, users):
     csrf = login(client, users["requestor"])
-    for field, value in (("line_unit_price", ["99999999999999"]), ("line_quantity", ["1e30"]),
-                         ("shipping", "1" * 40), ("sales_tax", "NaN")):
+    for field, value in (
+        ("line_unit_price", ["99999999999999"]),
+        ("line_quantity", ["1e30"]),
+        ("shipping", "1" * 40),
+        ("sales_tax", "NaN"),
+    ):
         r = client.post("/requests/new", data=form_data(db, csrf, **{field: value}))
         assert r.status_code == 422 and ("too large" in r.text or "is not a number" in r.text), field
-    r = client.post("/requests/new", data=form_data(db, csrf, line_quantity=["9999999999", ""],
-                                                    line_unit_price=["999999999999", ""]))
+    r = client.post(
+        "/requests/new",
+        data=form_data(db, csrf, line_quantity=["9999999999", ""], line_unit_price=["999999999999", ""]),
+    )
     assert r.status_code == 422 and "total is too large" in r.text
     r = client.post("/requests/new", data=form_data(db, csrf, quotes_received="99999999999"), follow_redirects=False)
     assert r.status_code in (303, 422)
@@ -235,8 +258,9 @@ def test_nul_characters_and_huge_ids_are_refused_cleanly(client, db, users):
     req = make_request(db, users["requestor"])
     db.commit()
     for v in ("99999999999999999999", "9" * 5000, "²"):
-        r = client.post(f"/admin/requests/{req.id}/buyer", data={"csrf_token": csrf, "buyer_id": v},
-                        follow_redirects=False)
+        r = client.post(
+            f"/admin/requests/{req.id}/buyer", data={"csrf_token": csrf, "buyer_id": v}, follow_redirects=False
+        )
         assert r.status_code == 303, v
 
 
@@ -253,16 +277,18 @@ def test_every_state_changing_request_route_locks_the_request():
     """A new POST handler that loads a request without lock=True would reintroduce the race."""
     root = Path(__file__).resolve().parents[1] / "app" / "web"
     checked = 0
-    for name, loader in (("requests.py", "load_request"), ("admin.py", "_req")):
-        tree = ast.parse((root / name).read_text())
+    for path in [root / "requests.py", *sorted((root / "admin").glob("*.py"))]:
+        name, loader = path.name, "load_request"
+        tree = ast.parse(path.read_text())
         for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
             is_post = any(isinstance(d, ast.Call) and getattr(d.func, "attr", "") == "post" for d in fn.decorator_list)
             if not is_post:
                 continue
             for call in [c for c in ast.walk(fn) if isinstance(c, ast.Call) and getattr(c.func, "id", "") == loader]:
                 checked += 1
-                assert any(k.arg == "lock" and getattr(k.value, "value", None) is True for k in call.keywords), \
+                assert any(k.arg == "lock" and getattr(k.value, "value", None) is True for k in call.keywords), (
                     f"{name}:{fn.name} loads a request for writing without lock=True"
+                )
     assert checked >= 25
 
 
@@ -311,8 +337,9 @@ def test_two_people_deciding_the_same_step_are_serialised(db, users):
     assert results["hr"] == "approved"
     assert "not the current step" in results["exec"], results
     db.expire_all()
-    approvals = [e for e in db.scalars(select(AuditEvent).where(AuditEvent.request_id == req_id))
-                 if e.action == "step_approved"]
+    approvals = [
+        e for e in db.scalars(select(AuditEvent).where(AuditEvent.request_id == req_id)) if e.action == "step_approved"
+    ]
     assert len(approvals) == 1
     assert db.get(PurchaseRequest, req_id).status in (RequestStatus.IN_APPROVAL, RequestStatus.APPROVED)
 
@@ -372,7 +399,10 @@ def test_cancelled_orders_in_the_log_are_not_imported_as_ordered():
     assert status_for("", "", "", True, "7/21/26: CANCELLED") == st.CANCELLED
     assert status_for("ORDER CANCELED 1/28/2025", "N/A", "", True, "") == st.CANCELLED
     # a received date wins: the note is about one line item or a backorder
-    assert status_for("2023-02-28", "2023-120", "50", True, "2/10/23 - PO Change Order 01 issued to cancel Line Item 4.") == st.CLOSED
+    assert (
+        status_for("2023-02-28", "2023-120", "50", True, "2/10/23 - PO Change Order 01 issued to cancel Line Item 4.")
+        == st.CLOSED
+    )
     # only the newest note counts; an old cancellation followed by a re-order is live
     assert not looks_cancelled("", "9/30/24 Re-ordered from another vendor\n9/19/24 Order canceled, wrong item")
     assert status_for("", "2025-001", "100", True, "9/30/24 Re-ordered\n9/19/24 canceled") == st.ORDERED
@@ -381,11 +411,23 @@ def test_cancelled_orders_in_the_log_are_not_imported_as_ordered():
 def test_the_tracker_keeps_imported_history_out_of_the_rep_queues(client, db, users):
     from app.history_import import apply_pr_log
 
-    hdr = ["PR NO.", "PR DATE", "REQUESTOR (LAST NAME, FIRST NAME)", "PR TOTAL", "PO NO.", "FINAL ORDER AMOUNT",
-           "VENDOR", "DESCRIPTION", "ORDER RECEIVED DATE(S)", "STATUS/NOTES"]
-    rows = [hdr,
-            ["001-26", "7/10/25", "Lee, Jordan", "300", "2026-001", "300", "Amazon", "Old open order", "", "Ordered"],
-            ["002-26", "7/11/25", "Lee, Jordan", "50", "", "50", "Amazon", "Old cancelled order", "", "Cancelled"]]
+    hdr = [
+        "PR NO.",
+        "PR DATE",
+        "REQUESTOR (LAST NAME, FIRST NAME)",
+        "PR TOTAL",
+        "PO NO.",
+        "FINAL ORDER AMOUNT",
+        "VENDOR",
+        "DESCRIPTION",
+        "ORDER RECEIVED DATE(S)",
+        "STATUS/NOTES",
+    ]
+    rows = [
+        hdr,
+        ["001-26", "7/10/25", "Lee, Jordan", "300", "2026-001", "300", "Amazon", "Old open order", "", "Ordered"],
+        ["002-26", "7/11/25", "Lee, Jordan", "50", "", "50", "Amazon", "Old cancelled order", "", "Cancelled"],
+    ]
     apply_pr_log(db, rows, users["finance"], "log.csv")
     live = make_request(db, users["requestor"])
     wf.submit(db, live, users["requestor"])
@@ -410,32 +452,49 @@ def test_sign_ins_are_audited_and_failures_logged(db, users, monkeypatch, caplog
     from app.main import create_app
 
     monkeypatch.delenv("PT_AUTH_MODE", raising=False)
-    for k, v in {"PT_ENV": "staging", "PT_SESSION_SECRET": "s" * 48, "PT_LOCAL_AUTH": "true",
-                 "PT_LOCAL_ADMIN_EMAIL": "boss@example.com", "PT_LOCAL_ADMIN_PASSWORD": "-".join(["a", "b", "c", "d", "e"])}.items():
+    for k, v in {
+        "PT_ENV": "staging",
+        "PT_SESSION_SECRET": "s" * 48,
+        "PT_LOCAL_AUTH": "true",
+        "PT_LOCAL_ADMIN_EMAIL": "boss@example.com",
+        "PT_LOCAL_ADMIN_PASSWORD": "-".join(["a", "b", "c", "d", "e"]),
+    }.items():
         monkeypatch.setenv(k, v)
     get_settings.cache_clear()
     pw = "-".join(["quiet", "harbor", "lantern", "river"])
     assert not set_local_password(db, users["requestor"], pw, actor=users["buyer"], temporary=False)
     db.commit()
-    with TestClient(create_app(), base_url="https://testserver") as c, caplog.at_level(logging.WARNING, "procurement.auth"):
+    with (
+        TestClient(create_app(), base_url="https://testserver") as c,
+        caplog.at_level(logging.WARNING, "procurement.auth"),
+    ):
+
         def attempt(email, password):
             page = c.get("/login").text
             token = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
-            return c.post("/login", data={"csrf_token": token, "email": email, "password": password},
-                          follow_redirects=False)
+            return c.post(
+                "/login", data={"csrf_token": token, "email": email, "password": password}, follow_redirects=False
+            )
 
         assert attempt("requestor@example.com", "wrong-password").status_code == 401
         assert attempt("requestor@example.com\nforged: line", "wrong-password").status_code == 401
         failures = [r.getMessage() for r in caplog.records if "failed sign-in" in r.getMessage()]
         assert len(failures) == 2 and "wrong password" in failures[0] and "unknown account" in failures[1]
-        assert all("\n" not in f for f in failures) and "\\n" in failures[1], \
+        assert all("\n" not in f for f in failures) and "\\n" in failures[1], (
             "the address is quoted: a line break can't forge a log line"
+        )
         assert "wrong-password" not in caplog.text, "never the password"
         # the right address
         page = c.get("/login").text
         token = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
-        assert c.post("/login", data={"csrf_token": token, "email": "requestor@example.com", "password": pw},
-                      follow_redirects=False).status_code == 303
+        assert (
+            c.post(
+                "/login",
+                data={"csrf_token": token, "email": "requestor@example.com", "password": pw},
+                follow_redirects=False,
+            ).status_code
+            == 303
+        )
     get_settings.cache_clear()
     assert any(e.action == "login" and "requestor@example.com" in e.summary for e in db.scalars(select(AuditEvent)))
     assert not any(pw in e.summary + str(e.details) for e in db.scalars(select(AuditEvent)))
@@ -453,7 +512,9 @@ def test_only_procurement_admins_in_the_review_group_can_review_a_po(db, users):
     assert not pu.can_review_po(db, req, users["hr"]) and not pu.can_review_po(db, req, users["finance"])
     assert pu.can_review_po(db, req, users["buyer2"])
     assert not pu.can_review_po(db, req, users["buyer"]), "not the preparer"
-    assert "at least two" in wf.po_review_warning(db), "only one procurement admin besides the preparer is not enough... "
+    assert "at least two" in wf.po_review_warning(db), (
+        "only one procurement admin besides the preparer is not enough... "
+    )
     pm.members.remove(users["buyer2"])
     db.flush()
     assert "at least two" in wf.po_review_warning(db)

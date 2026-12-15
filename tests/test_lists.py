@@ -44,7 +44,10 @@ def test_the_request_list_is_paged_and_keeps_filters(client, db, users):
     assert "Page 3 of 3" in client.get("/admin?page=999").text, "a page past the end shows the last page"
     assert "Page 1 of 3" in client.get("/admin?page=abc").text and "Page 1 of 3" in client.get("/admin?page=-4").text
     filtered = client.get("/admin?status=approved&q=Item&page=2").text
-    assert re.search(r'href="/admin\?status=approved&amp;q=Item&amp;page=3"', filtered) or "status=approved&q=Item&page=3" in filtered
+    assert (
+        re.search(r'href="/admin\?status=approved&amp;q=Item&amp;page=3"', filtered)
+        or "status=approved&q=Item&page=3" in filtered
+    )
     assert client.get("/admin?q=Item 007").text.count('<td><a href="/requests/') == 1
 
 
@@ -52,7 +55,13 @@ def test_list_and_export_queries_do_not_grow_with_the_number_of_requests(client,
     login(client, users["buyer"])
     add_requests(db, users, 10)
     counts = {}
-    for path in ("/admin", "/admin/export/pr-log.csv", "/admin/export/procurement-logs.xlsx", "/admin/reports", "/admin/queue"):
+    for path in (
+        "/admin",
+        "/admin/export/pr-log.csv",
+        "/admin/export/procurement-logs.xlsx",
+        "/admin/reports",
+        "/admin/queue",
+    ):
         with QueryCounter() as q:
             assert client.get(path).status_code == 200
         counts[path] = q.n
@@ -70,7 +79,7 @@ def test_vendor_search_and_paging(client, db, users):
     db.commit()
     login(client, users["buyer"])
     page1 = client.get("/admin/vendors").text
-    assert "Showing 1–100 of 131" in page1 and "name=\"q\"" in page1
+    assert "Showing 1–100 of 131" in page1 and 'name="q"' in page1
     assert "f-vendor-new" in page1, "the add-a-vendor row is on the first page"
     page2 = client.get("/admin/vendors?page=2").text
     assert "Showing 101–131 of 131" in page2 and "f-vendor-new" not in page2

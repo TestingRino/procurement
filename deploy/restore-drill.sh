@@ -14,7 +14,9 @@
 #
 # Settings are the same as backup.sh, plus:
 #   VERIFY_CMD   command that runs `verify-files` against $DRILL_DB_NAME and $DRILL_UPLOADS_DIR
-#                (the default starts a one-off app container; override for tests)
+#                (the default starts a one-off app container as this user, so it can read the private
+#                scratch folder, and connects as APP_DB_USER with the app role's password; override for tests)
+#   APP_DB_USER  the role the file check connects as (default pt_app, the app's own data-only role)
 #   DRILL_DB_NAME  scratch database name (default procurement_restore_drill; never the live one)
 #   KEEP=1       keep the scratch database and files for inspection
 set -euo pipefail
@@ -24,7 +26,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-/backup}"
 COMPOSE="${COMPOSE:-docker compose -f $HERE/compose.yml}"
 DB_EXEC="${DB_EXEC-$COMPOSE exec -T db}"
-DB_USER="${DB_USER:-procurement}"
+DB_USER="${DB_USER:-pt_admin}"
+APP_DB_USER="${APP_DB_USER:-pt_app}"
 DB_NAME="${DB_NAME:-procurement}"
 DRILL_DB_NAME="${DRILL_DB_NAME:-procurement_restore_drill}"
 
@@ -89,9 +92,10 @@ tar -xzf "$SRC/uploads.tar.gz" -C "$RESTORED" || fail "Could not unpack uploads.
 log "5/5 checking every uploaded file against its recorded checksum"
 export DRILL_DB_NAME DRILL_UPLOADS_DIR="$RESTORED" COMPOSE
 if [ -z "${VERIFY_CMD:-}" ]; then
-  # A one-off app container on the backend network: reads the scratch database, mounts the unpacked files.
-  VERIFY_CMD='$COMPOSE run --rm --no-deps -T -v "$DRILL_UPLOADS_DIR":/restore:ro --entrypoint /bin/sh app -c \
-    ". /run/secrets/app_secrets && export PT_DATABASE_URL=postgresql+psycopg://'"$DB_USER"':\$(cat /run/secrets/db_password)@db/$DRILL_DB_NAME PT_UPLOAD_DIR=/restore && python -m app.cli verify-files"'
+  # A one-off app container on the backend network: reads the scratch database as the app role, and runs as
+  # this user so it can read the unpacked files (the scratch folder is private to this user).
+  VERIFY_CMD='$COMPOSE run --rm --no-deps -T --user "$(id -u):$(id -g)" -v "$DRILL_UPLOADS_DIR":/restore:ro --entrypoint /bin/sh app -c \
+    ". /run/secrets/app_secrets && export PT_DATABASE_URL=postgresql+psycopg://'"$APP_DB_USER"':\$(cat /run/secrets/db_password)@db/$DRILL_DB_NAME PT_UPLOAD_DIR=/restore && python -m app.cli verify-files"'
 fi
 bash -c "$VERIFY_CMD" || fail "File verification found problems (listed above). This backup would lose or corrupt documents."
 

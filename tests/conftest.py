@@ -10,6 +10,13 @@ os.environ.setdefault("PT_ENV", "test")
 os.environ.setdefault("PT_AUTH_MODE", "dev")
 
 
+@pytest.fixture(autouse=True)
+def _business_timezone(monkeypatch) -> None:
+    """Every deployment names the zone business dates are in (REQ-015: compose, .smoke.yml, CI), so the
+    staging and production settings these tests build do too. The tests of that requirement remove it."""
+    monkeypatch.setenv("PT_TIMEZONE", "America/Chicago")
+
+
 @pytest.fixture()
 def db(tmp_path, monkeypatch) -> Iterator:
     monkeypatch.setenv("PT_UPLOAD_DIR", str(tmp_path / "uploads"))
@@ -46,7 +53,9 @@ def audit_guard_migration():
     import importlib.util
     from pathlib import Path
 
-    path = next((Path(__file__).resolve().parents[1] / "migrations" / "versions").glob("*_0007_protect_audit_history.py"))
+    path = next(
+        (Path(__file__).resolve().parents[1] / "migrations" / "versions").glob("*_0007_protect_audit_history.py")
+    )
     spec = importlib.util.spec_from_file_location("migration_0007", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -67,7 +76,9 @@ def using_postgres() -> bool:
     return bool(os.environ.get("PT_TEST_DATABASE_URL", "").startswith("postgresql"))
 
 
-requires_postgres = pytest.mark.skipif(not using_postgres(), reason="needs PT_TEST_DATABASE_URL=postgresql+psycopg://...")
+requires_postgres = pytest.mark.skipif(
+    not using_postgres(), reason="needs PT_TEST_DATABASE_URL=postgresql+psycopg://..."
+)
 
 
 @pytest.fixture()

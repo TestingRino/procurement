@@ -57,14 +57,15 @@ Work top to bottom. Tick a box only when its **Evidence** exists. Nothing here i
 - [ ] **2.1 The VM** (Ubuntu 24.04, 4 vCPU, 8 GB, 100 GB data disk) built and patched, added to the ATO inventory and
   ConMon scope (OPEN-6 in `docs/DECISIONS.md`). *Evidence:* inventory entry; first patch scan.
 - [ ] **2.2 DNS name and TLS certificate** from the internal CA (full chain in the certificate file). Inbound 443 from the
-  corporate network only; outbound only to the mail relay and Entra. *Evidence:* `deploy/preflight.sh` passes its certificate and DNS checks.
+  corporate network only; outbound only to the mail relay and Entra, plus `*.sam.gov` over HTTPS without TLS inspection if SAM.gov checks are automatic (2.5). *Evidence:* `deploy/preflight.sh` passes its certificate and DNS checks.
 - [ ] **2.3 Entra ID (GCC High) app registration** with the roles `Procurement.Admin` and `Finance.Admin`, redirect URL
-  `https://<name>/auth/callback`, a client secret **with its expiry date in the team calendar**, and users or groups assigned.
+  `https://<name>/auth/callback`, a client secret **with its expiry date in the team calendar**, and users or groups assigned. Until it
+  exists: `PT_REQUIRE_ENTRA=false` with local accounts (on-prem run sheet step 6), recorded as an accepted risk.
   *Evidence:* a test sign-in by an admin and by an ordinary user; Admin pages work for the first, return 403 for the second.
 - [ ] **2.4 Mail:** a connector or relay that lets this server send as `Stellar-Notifications@stephensonstellar.org`; the shared
   mailbox `pr@stephensonstellar.org` exists. Decide where replies go. *Evidence:* a real test message arrives, with correct SPF/DKIM results.
-- [ ] **2.5 Secrets** created on the server only (database password, session key of 48+ random characters, Entra client secret,
-  SMTP password if used), following `deploy/app_secrets.example.sh`. *Evidence:* `deploy/preflight.sh` reports them present without printing them.
+- [ ] **2.5 Secrets** created on the server only (the three database passwords: bootstrap admin, owner, app; session key of 48+ random characters, Entra client secret,
+  SMTP password if used, SAM.gov API key if used), following `deploy/app_secrets.example.sh`. *Evidence:* `deploy/preflight.sh` reports them present without printing them.
 - [ ] **2.6 Encrypted backup storage** on a different disk than the data, plus an off-VM copy target. *Evidence:* a test file written and read back.
 
 ## 3. Deploy
@@ -125,6 +126,23 @@ Work top to bottom. Tick a box only when its **Evidence** exists. Nothing here i
 - [ ] Monthly: update pinned dependencies and the base image (keep the cool-down), re-run all scans.
 - [ ] Weekly: the verifier against production (`--require-evidence`) as a scheduled pipeline job.
 
+## Pilot exit: what the pilot relaxes, and the switch that ends it
+
+Relaxed on purpose so the tool can be used before every service is in place. Each is a setting in the server's
+`deploy/.env` that only its administrator can change, then `docker compose up -d`. The demo (`docs/demo/`) needs none
+of them: it runs on fictional data with no server.
+
+- [ ] **Sign-in without Entra** (`PT_REQUIRE_ENTRA=false`, `PT_LOCAL_AUTH=true`). While on: no multi-factor sign-in,
+  and the admin knows each temporary password until its owner changes it. *To end:* finish 2.3, then follow "Moving
+  to Entra later" in `docs/runbooks/deploy-onprem.md` step 6. *Evidence:* a sign-in through Entra; the app no
+  longer logs "Entra sign-in is not required" at start.
+- [ ] **Ordering from an excluded or expired vendor** (`PT_PILOT_ORDER_OVERRIDE`, on unless set). While on: a buyer
+  can order from a vendor marked excluded in SAM.gov or with an expired registration, giving a reason (FAR 9.405:
+  settle any exclusion with the contracts lead first). *To end:* set `PT_PILOT_ORDER_OVERRIDE=false`; those vendors
+  then can't be ordered from, and Flag and Review results keep the reasoned override. Review the overrides used
+  (each request's history, and `ordered_despite_sam` in the application log) and decide with the procurement owner
+  whether Flag and Review should keep it. *Evidence:* an order to an excluded vendor refused with the reason given.
+
 ## Known gaps and decisions still open
 
 | Item | Where | Default until decided |
@@ -134,6 +152,7 @@ Work top to bottom. Tick a box only when its **Evidence** exists. Nothing here i
 | Retention of requests and files | OPEN-4 | Keep everything; no automatic deletion |
 | Live Costpoint connection | OPEN-7 | File import only |
 | Holiday calendar for reminders | OPEN-9 | Weekends only |
+| SAM.gov API key (a user with a role in the company's SAM.gov registration) | `docs/runbooks/deploy-onprem.md` step 0 | No key: vendors are checked in SAM.gov by hand; the vendor page says automatic checks are off |
 | Base image HIGH advisories | `docs/TOOLING.md` | Not exploitable here (no busybox HTTP daemon, no QUIC); must be fixed before the boundary pipeline passes |
 
 ## Definition of done
